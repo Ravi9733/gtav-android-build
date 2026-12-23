@@ -147,9 +147,13 @@ if [ ! -f "$KEY" ]; then
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null
 fi
 "$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android \
-  --out $NAME.apk aligned.apk
+  --out "$NAME.apk" aligned.apk
+# Verify the signed artifact, including 16 KiB native-library alignment, before reporting success.
+"$BT/zipalign" -c -P 16 4 "$NAME.apk"
+"$BT/apksigner" verify --verbose "$NAME.apk"
+[ -s "$NAME.apk" ] || { echo "APK output is missing or empty: $NAME.apk" >&2; exit 1; }
 rm -f unaligned.apk aligned.apk base.apk res.zip
-ls -la $NAME.apk
+ls -lh "$NAME.apk"
 if [ "$1" = install ]; then
   adb install -r $NAME.apk
 fi
