@@ -192,13 +192,13 @@ if [ "${RELEASE:-0}" = 1 ]; then
   for f in libmain.so libgtav_fast.so libgtav_setup.so librexruntime.so librexgpu-xenos.so \
            libc++_shared.so libclang_exe.so liblld_exe.so libdxc_exe.so libdxcompiler.so \
            libxenosrecomp_exe.so librexglue_exe.so; do
-    printf '%s\\n' "$APK_ENTRIES" | grep -Fqx "lib/arm64-v8a/$f" || {
+    printf '%s\n' "$APK_ENTRIES" | grep -Fqx "lib/arm64-v8a/$f" || {
       echo "signed APK is missing lib/arm64-v8a/$f" >&2
       exit 1
     }
   done
   for f in kit.zip legacy_shells.txt recipe.txt; do
-    printf '%s\\n' "$APK_ENTRIES" | grep -Fqx "assets/$f" || {
+    printf '%s\n' "$APK_ENTRIES" | grep -Fqx "assets/$f" || {
       echo "signed APK is missing assets/$f" >&2
       exit 1
     }
