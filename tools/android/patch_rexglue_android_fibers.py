@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Patch ReXGlue v0.10.0 to use an AArch64 context switch on Android.
+
+Bionic does not provide the getcontext/makecontext/swapcontext APIs used by
+ReXGlue's POSIX fiber backend. This backend saves the AAPCS64 callee-saved
+integer and floating-point registers and switches stacks directly.
+"""
+from pathlib import Path
+
+root = Path("rexglue-sdk")
+header = root / "include/rex/thread/fiber.h"
+cmake = root / "src/core/CMakeLists.txt"
+
+s = header.read_text()
+old = """#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
+"""
+new = """#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
+"""
+assert s.count(old) == 1, "fiber.h platform include block changed"
+# Keep the existing POSIX block intact; add a separate Android context layout.
+old2 = """#include <cstdint>
+#include <vector>
+#endif
+
+namespace rex::thread {
+"""
+new2 = """#include <cstdint>
+#include <vector>
+#elif REX_PLATFORM_ANDROID
+#include <cstdint>
+#include <vector>
+#endif
+
+namespace rex::thread {
+"""
+assert s.count(old2) == 1, "fiber.h include terminator changed"
+s = s.replace(old2, new2, 1)
+old3 = """#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+  ucontext_t context_{};
+  std::vector<uint8_t> stack_;
+  void (*entry_)(void*) = nullptr;
+  void* arg_ = nullptr;
+  bool is_thread_fiber_ = false;
+
+  static void Trampoline();
+#endif
+"""
+new3 = """#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+  ucontext_t context_{};
+  std::vector<uint8_t> stack_;
+  void (*entry_)(void*) = nullptr;
+  void* arg_ = nullptr;
+  bool is_thread_fiber_ = false;
+
+  static void Trampoline();
+#elif REX_PLATFORM_ANDROID
+  // AAPCS64 context: x19-x30, SP, and the callee-saved d8-d15 registers.
+  struct Context {
+    uint64_t x19_x30[12]{};
+    uint64_t sp = 0;
+    uint64_t d8_d15[8]{};
+  } context_{};
+  std::vector<uint8_t> stack_;
+  void (*entry_)(void*) = nullptr;
+  void* arg_ = nullptr;
+  bool is_thread_fiber_ = false;
+
+  static void Trampoline();
+#endif
+"""
+assert s.count(old3) == 1, "fiber.h context block changed"
+s = s.replace(old3, new3, 1)
+header.write_text(s)
+
+cm = cmake.read_text()
+old4 = """        filesystem_posix.cpp
+        fiber_posix.cpp
+        mapped_memory_posix.cpp
+"""
+new4 = """        filesystem_posix.cpp
+        mapped_memory_posix.cpp
+"""
+assert cm.count(old4) == 1, "core CMake POSIX source list changed"
+cm = cm.replace(old4, new4, 1)
+anchor = """endif()
+
+# Xenos data-format layer"""
+replacement = """endif()
+
+if(ANDROID)
+    target_sources(rexcore PRIVATE fiber_android.cpp)
+elseif(UNIX)
+    target_sources(rexcore PRIVATE fiber_posix.cpp)
+endif()
+
+# Xenos data-format layer"""
+assert cm.count(anchor) == 1, "core CMake platform section changed"
+cm = cm.replace(anchor, replacement, 1)
+cmake.write_text(cm)
+
+android_cpp = r'''#include <rex/platform.h>
+#if REX_PLATFORM_ANDROID && REX_ARCH_ARM64
+
+#include <rex/thread/fiber.h>
+
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+
+namespace rex::thread {
+
+thread_local Fiber* Fiber::tls_current_ = nullptr;
+
+extern "C" __attribute__((naked)) void rex_fiber_swap(Fiber::Context*, Fiber::Context*) {
+  __asm__ volatile(
+      // Save AAPCS64 callee-saved x19-x30 and the current stack pointer.
+      "stp x19, x20, [x0, #0]\n"
+      "stp x21, x22, [x0, #16]\n"
+      "stp x23, x24, [x0, #32]\n"
+      "stp x25, x26, [x0, #48]\n"
+      "stp x27, x28, [x0, #64]\n"
+      "stp x29, x30, [x0, #80]\n"
+      "mov x9, sp\n"
+      "str x9, [x0, #96]\n"
+      // Save callee-saved SIMD registers d8-d15.
+      "stp d8, d9, [x0, #104]\n"
+      "stp d10, d11, [x0, #120]\n"
+      "stp d12, d13, [x0, #136]\n"
+      "stp d14, d15, [x0, #152]\n"
+      // Restore target SIMD registers and stack.
+      "ldp d8, d9, [x1, #104]\n"
+      "ldp d10, d11, [x1, #120]\n"
+      "ldp d12, d13, [x1, #136]\n"
+      "ldp d14, d15, [x1, #152]\n"
+      "ldr x9, [x1, #96]\n"
+      "mov sp, x9\n"
+      // Restore target callee-saved integer registers and return into it.
+      "ldp x19, x20, [x1, #0]\n"
+      "ldp x21, x22, [x1, #16]\n"
+      "ldp x23, x24, [x1, #32]\n"
+      "ldp x25, x26, [x1, #48]\n"
+      "ldp x27, x28, [x1, #64]\n"
+      "ldp x29, x30, [x1, #80]\n"
+      "ret\n");
+}
+
+Fiber* Fiber::ConvertCurrentThread() {
+  auto* f = new Fiber();
+  f->is_thread_fiber_ = true;
+  tls_current_ = f;
+  return f;
+}
+
+Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
+  auto* f = new Fiber();
+  f->entry_ = entry;
+  f->arg_ = arg;
+  f->stack_.resize(stack_size);
+  const uintptr_t stack_top =
+      reinterpret_cast<uintptr_t>(f->stack_.data() + f->stack_.size());
+  f->context_.sp = stack_top & ~uintptr_t{15};
+  f->context_.x19_x30[11] = reinterpret_cast<uintptr_t>(&Fiber::Trampoline);
+  return f;
+}
+
+void Fiber::Trampoline() {
+  Fiber* f = tls_current_;
+  assert(f && f->entry_);
+  f->entry_(f->arg_);
+  // A fiber entry must explicitly switch back to its scheduler; returning
+  // would leave no valid continuation on this newly-created stack.
+  std::abort();
+}
+
+void Fiber::SwitchTo(Fiber* target) {
+  assert(target && "SwitchTo requires a valid target fiber");
+  Fiber* from = tls_current_;
+  assert(from && "ConvertCurrentThread must be called before SwitchTo");
+  tls_current_ = target;
+  rex_fiber_swap(&from->context_, &target->context_);
+}
+
+void Fiber::Destroy() {
+  if (is_thread_fiber_) {
+    tls_current_ = nullptr;
+  } else {
+    assert(this != tls_current_ && "Destroy called on the currently running fiber");
+  }
+  delete this;
+}
+
+}  // namespace rex::thread
+
+#endif  // REX_PLATFORM_ANDROID && REX_ARCH_ARM64
+'''
+# Make the assembly source a standalone C++ translation unit. The context type
+# is private, so the assembly bridge takes opaque pointers instead.
+android_cpp = android_cpp.replace(
+    'extern "C" __attribute__((naked)) void rex_fiber_swap(Fiber::Context*, Fiber::Context*) {',
+    'extern "C" __attribute__((naked)) void rex_fiber_swap(void*, void*) {'
+)
+android_cpp = android_cpp.replace(
+    'extern "C" __attribute__((naked)) void rex_fiber_swap(void*, void*) {',
+    'extern "C" __attribute__((naked)) void rex_fiber_swap(void*, void*) {'
+)
+(root / "src/core/fiber_android.cpp").write_text(android_cpp)
+print("Applied Android AArch64 fiber backend")
