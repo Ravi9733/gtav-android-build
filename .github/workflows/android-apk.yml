@@ -1,0 +1,171 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/android-apk-javac-fail-fast
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android-apk:
+    name: Build arm64 Android release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      ANDROID_HOME: ${{ github.workspace }}/android-sdk
+      ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
+      ANDROID_NDK_HOME: ${{ github.workspace }}/android-sdk/ndk/27.2.12479018
+      ANDROID_NDK_ROOT: ${{ github.workspace }}/android-sdk/ndk/27.2.12479018
+      NDK_HOST_TAG: linux-x86_64
+      JOBS: "2"
+      DXC_CMAKE: ${{ github.workspace }}/build/cmake-3.31.6-linux-x86_64/bin/cmake
+
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Install host build dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake bc bison build-essential ca-certificates clang lld \
+            curl file flex g++ git libedit-dev libffi-dev libncurses-dev libxml2-dev \
+            make ninja-build patch pkg-config python3 python3-pip python3-venv \
+            rsync unzip wget xz-utils zip zlib1g-dev
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash /tmp/llvm.sh 20
+          sudo apt-get install -y clang-20 lld-20
+          clang-20 --version
+          cmake --version
+          ninja --version
+
+      - name: Install Android SDK, NDK and build tools
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fL --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+            -o /tmp/android-command-line-tools.zip
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+          unzip -q /tmp/android-command-line-tools.zip -d /tmp/android-cmdline
+          mv /tmp/android-cmdline/cmdline-tools/* "$ANDROID_HOME/cmdline-tools/latest/"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;27.2.12479018"
+          test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+
+      - name: Install CMake 3.31 for DXC
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          curl -fL --retry 3 \
+            https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz \
+            -o /tmp/cmake-3.31.6.tar.gz
+          tar -xzf /tmp/cmake-3.31.6.tar.gz -C "$GITHUB_WORKSPACE/build"
+          "$DXC_CMAKE" --version
+
+      - name: Configure Android build environment
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$HOME/android-tools"
+          cat > "$HOME/android-tools/env.sh" <<'ENV'
+          export ANDROID_HOME="$GITHUB_WORKSPACE/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          export NDK_HOST_TAG=linux-x86_64
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/36.0.0:$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          ENV
+          source "$HOME/android-tools/env.sh"
+          test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+
+      - name: Build ReXGlue Android SDK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          source "$HOME/android-tools/env.sh"
+          bash tools/android/build_sdk.sh all
+
+      - name: Build on-device LLVM toolchain
+        shell: bash
+        run: |
+          set -euxo pipefail
+          source "$HOME/android-tools/env.sh"
+          bash tools/android/build_llvm.sh 2
+
+      - name: Build DXC shader compiler
+        shell: bash
+        run: |
+          set -euxo pipefail
+          source "$HOME/android-tools/env.sh"
+          bash tools/android/build_dxc.sh 2
+
+      - name: Build XenosRecomp shader translator
+        shell: bash
+        run: |
+          set -euxo pipefail
+          source "$HOME/android-tools/env.sh"
+          bash tools/android/build_xr.sh 2
+
+      - name: Build Android shell and game setup libraries
+        shell: bash
+        run: |
+          set -euxo pipefail
+          source "$HOME/android-tools/env.sh"
+          GAME_DLL=1 bash tools/android/build_game.sh all
+
+      - name: Package and verify release APK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          source "$HOME/android-tools/env.sh"
+          RELEASE=1 bash tools/android/build_apk.sh
+          APK=build/android/apk/gtav-recomp-release.apk
+          test -s "$APK"
+          mkdir -p build/android/apk/artifact
+          cp "$APK" build/android/apk/artifact/GTAV-Android-v0.6.0-arm64.apk
+          sha256sum build/android/apk/artifact/GTAV-Android-v0.6.0-arm64.apk
+
+      - name: Upload APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTAV-Android-v0.6.0-arm64
+          path: build/android/apk/artifact/GTAV-Android-v0.6.0-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload diagnostic logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-diagnostics
+          path: |
+            build/android-llvm/
+            build/android-dxc/
+            build/android-xr/
+            build/android/
+            build/android-dll/
+          if-no-files-found: ignore
+          retention-days: 7
