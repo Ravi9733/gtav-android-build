@@ -200,6 +200,19 @@ jobs:
           source "$HOME/android-tools/env.sh"
           bash tools/android/build_dxc.sh 2
 
+      - name: Fetch XenosRecomp and its third-party dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p thirdparty
+          git clone --filter=blob:none https://github.com/hedge-dev/XenosRecomp.git thirdparty/XenosRecomp
+          git -C thirdparty/XenosRecomp checkout --detach 70a084c2392378818a4da4086e8e3420b4c3ea8d
+          git -C thirdparty/XenosRecomp submodule update --init --recursive --depth 1
+          test -f thirdparty/XenosRecomp/CMakeLists.txt
+          test -f thirdparty/XenosRecomp/thirdparty/CMakeLists.txt
+          test -f thirdparty/XenosRecomp/XenosRecomp/CMakeLists.txt
+          test -d thirdparty/XenosRecomp/thirdparty/dxc-bin/inc
+
       - name: Build XenosRecomp shader translator
         shell: bash
         run: |
