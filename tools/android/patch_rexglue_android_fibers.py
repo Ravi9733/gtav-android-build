@@ -247,5 +247,68 @@ for old_guard, new_guard in robust_guards:
 threading.write_text(ts)
 print("Disabled Linux robust-mutex extensions on Android")
 
+# ReXGlue v0.10.0 currently treats every non-Windows/non-Apple target as
+# desktop Linux in its SDL window backend. Android uses SDL's native window;
+# it must not include X11 headers or compile the XCB/Wayland surface backend.
+ui_cmake = root / "src/ui/CMakeLists.txt"
+uc = ui_cmake.read_text()
+old_platform = """elseif(APPLE)
+    set(REXUI_PLATFORM_SOURCES
+        surface_mac.cpp
+    )
+else()
+    set(REXUI_PLATFORM_SOURCES
+        surface_gnulinux.cpp
+    )
+endif()"""
+new_platform = """elseif(APPLE)
+    set(REXUI_PLATFORM_SOURCES
+        surface_mac.cpp
+    )
+elseif(ANDROID)
+    set(REXUI_PLATFORM_SOURCES)
+else()
+    set(REXUI_PLATFORM_SOURCES
+        surface_gnulinux.cpp
+    )
+endif()"""
+assert uc.count(old_platform) == 1, "ReXGlue UI platform source selection changed"
+uc = uc.replace(old_platform, new_platform, 1)
+ui_cmake.write_text(uc)
+
+window = root / "src/ui/window_sdl.cpp"
+ws = window.read_text()
+old_include = """#elif REX_PLATFORM_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#include <SDL3/SDL_metal.h>
+
+#include <rex/ui/surface_mac.h>
+#else
+#include <X11/Xlib-xcb.h>
+#include <rex/ui/surface_gnulinux.h>
+#endif"""
+new_include = """#elif REX_PLATFORM_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#include <SDL3/SDL_metal.h>
+
+#include <rex/ui/surface_mac.h>
+#elif REX_PLATFORM_LINUX
+#include <X11/Xlib-xcb.h>
+#include <rex/ui/surface_gnulinux.h>
+#endif"""
+assert ws.count(old_include) == 1, "ReXGlue SDL window platform includes changed"
+ws = ws.replace(old_include, new_include, 1)
+old_surface = """#else
+  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+  if (allowed_types & Surface::kTypeFlag_WaylandSurface) {"""
+new_surface = """#elif REX_PLATFORM_LINUX
+  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+  if (allowed_types & Surface::kTypeFlag_WaylandSurface) {"""
+assert ws.count(old_surface) == 1, "ReXGlue SDL window surface backend changed"
+ws = ws.replace(old_surface, new_surface, 1)
+window.write_text(ws)
+print("Excluded desktop X11/Wayland surface backend from Android UI build")
+
+
 
 
