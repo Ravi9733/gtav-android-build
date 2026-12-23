@@ -102,10 +102,10 @@ fi
 "$NDK_BIN/bin/llvm-strip" --strip-debug stage/lib/arm64-v8a/*.so
 if [ "${RELEASE:-0}" = 1 ]; then
   # Stripping must preserve the executable bit too; enforce it again on the final packaged files.
-  chmod 755 "$LIBDIR/libclang_exe.so" "$LIBDIR/liblld_exe.so" "$LIBDIR/libdxc_exe.so" \
-            "$LIBDIR/libxenosrecomp_exe.so" "$LIBDIR/librexglue_exe.so"
+  chmod 755 "$L/libclang_exe.so" "$L/liblld_exe.so" "$L/libdxc_exe.so" \
+            "$L/libxenosrecomp_exe.so" "$L/librexglue_exe.so"
   for f in libclang_exe.so liblld_exe.so libdxc_exe.so libxenosrecomp_exe.so librexglue_exe.so; do
-    [ -x "$LIBDIR/$f" ] || { echo "tool is not executable in APK staging: $f" >&2; exit 1; }
+    [ -x "$L/$f" ] || { echo "tool is not executable in APK staging: $f" >&2; exit 1; }
   done
 fi
 
