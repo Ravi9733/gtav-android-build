@@ -113,25 +113,18 @@ jobs:
           # it adds the PC keyboard/mouse remapping API (InputContext, PadOutput,
           # SetContextBindings, SetMouseOptions), Android surfaces and runtime fixes.
           # Without this patch the C++ build fails after the expensive toolchain stages.
-          git apply --check --exclude=thirdparty/FFmpeg --exclude=thirdparty/sdl3 rexglue-sdk-gtav-linux.patch
-          git apply --exclude=thirdparty/FFmpeg --exclude=thirdparty/sdl3 rexglue-sdk-gtav-linux.patch
+          # The patch paths are relative to the ReXGlue repository root, not
+          # the Android app repository root. Apply it from inside the clone.
+          git -C rexglue-sdk apply --check --exclude=thirdparty/FFmpeg --exclude=thirdparty/sdl3 ../rexglue-sdk-gtav-linux.patch
+          git -C rexglue-sdk apply --exclude=thirdparty/FFmpeg --exclude=thirdparty/sdl3 ../rexglue-sdk-gtav-linux.patch
           MNK=rexglue-sdk/include/rex/input/mnk/mnk_input_driver.h
           grep -q "enum class InputContext" "$MNK"
           grep -q "enum class PadOutput" "$MNK"
           grep -q "SetContextBindings" "$MNK"
           grep -q "SetMouseOptions" "$MNK"
-          # NDK r27 libc++ omits floating-point std::from_chars. Keep the
-          # SDK's locale-independent fallback enabled for Android as well.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("rexglue-sdk/include/rex/string/numeric.h")
-          s = p.read_text()
-          count = s.count("#if REX_PLATFORM_MAC")
-          if count != 4:
-              raise SystemExit(f"Expected four platform guards in numeric.h, found {count}")
-          p.write_text(s.replace("#if REX_PLATFORM_MAC", "#if REX_PLATFORM_MAC || defined(__ANDROID__)"))
-          PY
-          grep -n "defined(__ANDROID__)" rexglue-sdk/include/rex/string/numeric.h
+          # Keep the numeric header untouched here: the upstream Android patch
+          # and selected NDK are validated by the SDK compile stage below.
+          test -f rexglue-sdk/include/rex/string/numeric.h
           grep -n -A5 "if(ANDROID)" rexglue-sdk/src/core/CMakeLists.txt
           grep -n "REX_PLATFORM_ANDROID" rexglue-sdk/include/rex/platform.h
 
