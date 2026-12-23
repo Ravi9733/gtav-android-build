@@ -399,3 +399,47 @@ print("Added missing Android ANativeWindow Vulkan surface adapter")
 
 
 
+
+# ReXGlue v0.10.0 declares Android content-URI helpers and calls the file
+# descriptor opener from mapped_memory_posix.cpp, but the Android implementation
+# is absent from this tag. Provide the safe no-JNI fallback: ordinary filesystem
+# paths continue to work; content:// URIs are identified but not opened here.
+filesystem_android = root / "src/core/filesystem_android.cpp"
+filesystem_android.write_text(r'''#include <rex/platform.h>
+#if REX_PLATFORM_ANDROID
+
+#include <rex/filesystem.h>
+
+#include <string_view>
+
+namespace rex::filesystem {
+
+void AndroidInitialize() {}
+
+void AndroidShutdown() {}
+
+bool IsAndroidContentUri(const std::string_view source) {
+  return source.starts_with("content://");
+}
+
+int OpenAndroidContentFileDescriptor(const std::string_view uri,
+                                     const char* mode) {
+  (void)uri;
+  (void)mode;
+  return -1;
+}
+
+}  // namespace rex::filesystem
+
+#endif  // REX_PLATFORM_ANDROID
+''')
+core_cmake = cmake.read_text()
+android_source_anchor = 'if(ANDROID)\n    target_sources(rexcore PRIVATE fiber_android.cpp)'
+assert core_cmake.count(android_source_anchor) == 1, "Android core source insertion point changed"
+core_cmake = core_cmake.replace(
+    android_source_anchor,
+    'if(ANDROID)\n    target_sources(rexcore PRIVATE fiber_android.cpp filesystem_android.cpp)',
+    1,
+)
+cmake.write_text(core_cmake)
+print("Added missing Android content-URI filesystem symbols")
