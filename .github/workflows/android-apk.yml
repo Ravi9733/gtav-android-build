@@ -102,6 +102,14 @@ jobs:
           source "$HOME/android-tools/env.sh"
           test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 
+      - name: Fetch pinned ReXGlue SDK source
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git rexglue-sdk
+          git -C rexglue-sdk submodule update --init --recursive
+          test -f rexglue-sdk/CMakeLists.txt
+
       - name: Build ReXGlue Android SDK
         shell: bash
         run: |
