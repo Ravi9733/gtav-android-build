@@ -88,6 +88,34 @@ if [ "${RELEASE:-0}" = 1 ]; then
   cp "$ROOT/rexglue-sdk/out/install/android-arm64/bin/rexglue" $L/librexglue_exe.so
 fi
 "$NDK_BIN/bin/llvm-strip" --strip-debug stage/lib/arm64-v8a/*.so
+
+# Catch the class of release failure reported for v0.6.0: a shader tool is present but
+# one of its ELF shared-library dependencies is absent from the APK. Check every packaged
+# native object (including the executable tools renamed to *.so) before signing.
+READELF="$NDK_BIN/bin/llvm-readelf"
+LIBDIR=stage/lib/arm64-v8a
+for f in "$LIBDIR"/*.so; do
+  [ -s "$f" ] || { echo "empty native library: $f" >&2; exit 1; }
+  "$READELF" -h "$f" | grep -q 'Machine:.*AArch64' || {
+    echo "not an AArch64 ELF: $f" >&2; exit 1;
+  }
+done
+SYSTEM_LIBS='libc.so libm.so libdl.so liblog.so libandroid.so libvulkan.so libEGL.so libGLESv2.so libz.so libjnigraphics.so libOpenSLES.so libaaudio.so libmediandk.so libnativewindow.so libsync.so libcamera2ndk.so libbinder_ndk.so'
+for f in "$LIBDIR"/*.so; do
+  while IFS= read -r dep; do
+    [ -n "$dep" ] || continue
+    [ -f "$LIBDIR/$dep" ] && continue
+    case " $SYSTEM_LIBS " in
+      *" $dep "*) continue ;;
+    esac
+    echo "unbundled DT_NEEDED dependency: $dep (required by $f)" >&2
+    exit 1
+  done < <("$READELF" -d "$f" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
+done
+# The shader translator must be launchable at the exact names shader_compiler.cpp expects.
+for f in librexruntime.so librexgpu-xenos.so libc++_shared.so libxenosrecomp_exe.so libdxc_exe.so libdxcompiler.so; do
+  [ -s "$LIBDIR/$f" ] || { echo "missing runtime/shader component: $f" >&2; exit 1; }
+done
 cp base.apk unaligned.apk
 (cd stage && zip -q -X ../unaligned.apk classes.dex && zip -q -X -0 -r ../unaligned.apk lib)
 
