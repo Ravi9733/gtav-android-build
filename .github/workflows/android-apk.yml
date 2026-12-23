@@ -109,6 +109,29 @@ jobs:
           git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git rexglue-sdk
           git -C rexglue-sdk submodule update --init --recursive
           test -f rexglue-sdk/CMakeLists.txt
+          # Android bionic has no separate libpthread or librt: pthread APIs
+          # are provided by libc and clock APIs by libc. Keep libdl only.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("rexglue-sdk/src/core/CMakeLists.txt")
+          s = p.read_text()
+          old = """if(APPLE)
+              target_link_libraries(rexcore PRIVATE pthread)
+          elseif(UNIX)
+              target_link_libraries(rexcore PRIVATE pthread rt dl)
+          endif()"""
+          new = """if(APPLE)
+              target_link_libraries(rexcore PRIVATE pthread)
+          elseif(ANDROID)
+              target_link_libraries(rexcore PRIVATE dl)
+          elseif(UNIX)
+              target_link_libraries(rexcore PRIVATE pthread rt dl)
+          endif()"""
+          if s.count(old) != 1:
+              raise SystemExit("Expected ReXGlue core POSIX link block was not found")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          grep -n -A6 'if(APPLE)' rexglue-sdk/src/core/CMakeLists.txt
           # ReXGlue v0.10.0's UI CMake unconditionally probes Linux desktop
           # X11/Wayland packages on Android (ANDROID is also UNIX). Skip only
           # those desktop dependencies for the Android cross-build.
