@@ -227,7 +227,12 @@ jobs:
           mkdir -p thirdparty
           git clone --filter=blob:none https://github.com/renderbag/plume.git thirdparty/plume
           git -C thirdparty/plume checkout --detach c0a9bf93b1f9bbe688e053e3e7ef1120f8777240
+          # Plume uses volk as a git submodule; initialize pinned nested deps
+          # after checking out the exact Plume revision.
+          git -C thirdparty/plume submodule update --init --recursive --depth 1
           test -f thirdparty/plume/CMakeLists.txt
+          test -f thirdparty/plume/thirdparty/volk/volk.h || test -f thirdparty/plume/volk/volk.h
+          find thirdparty/plume -name volk.h -print -quit | grep -q .
 
       - name: Build Android shell and game setup libraries
         shell: bash
