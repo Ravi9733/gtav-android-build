@@ -100,17 +100,24 @@ for f in "$LIBDIR"/*.so; do
     echo "not an AArch64 ELF: $f" >&2; exit 1;
   }
 done
-SYSTEM_LIBS='libc.so libm.so libdl.so liblog.so libandroid.so libvulkan.so libEGL.so libGLESv2.so libz.so libjnigraphics.so libOpenSLES.so libaaudio.so libmediandk.so libnativewindow.so libsync.so libcamera2ndk.so libbinder_ndk.so'
+# Use the NDK's actual Android sysroot as the system-library allow-list rather than
+# a hand-maintained list: a missing platform library must not be mistaken for a bundled one.
+SYSROOT="$NDK_BIN/sysroot/usr/lib/aarch64-linux-android"
+SYSTEM_LIBS=$(find -L "$SYSROOT" -type f -name '*.so' -printf '%f\n' | sort -u)
 for f in "$LIBDIR"/*.so; do
+  DYNAMIC=$("$READELF" -d "$f") || { echo "cannot read ELF dynamic section: $f" >&2; exit 1; }
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
+    case "$dep" in
+      */*) echo "invalid path in DT_NEEDED: $dep (required by $f)" >&2; exit 1 ;;
+    esac
     [ -f "$LIBDIR/$dep" ] && continue
     case " $SYSTEM_LIBS " in
       *" $dep "*) continue ;;
     esac
-    echo "unbundled DT_NEEDED dependency: $dep (required by $f)" >&2
+    echo "unresolved DT_NEEDED dependency: $dep (required by $f)" >&2
     exit 1
-  done < <("$READELF" -d "$f" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
+  done < <(printf '%s\n' "$DYNAMIC" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
 done
 # The runtime is required in both layouts; shader tools are required in the public release.
 for f in librexruntime.so librexgpu-xenos.so libc++_shared.so; do
