@@ -102,53 +102,26 @@ jobs:
           source "$HOME/android-tools/env.sh"
           test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 
-      - name: Fetch pinned ReXGlue SDK source
+      - name: Fetch and patch the exact ReXGlue SDK used by v0.6.0
         shell: bash
         run: |
           set -euxo pipefail
           git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git rexglue-sdk
           git -C rexglue-sdk submodule update --init --recursive
           test -f rexglue-sdk/CMakeLists.txt
-          # Android bionic has no separate libpthread or librt: pthread APIs
-          # are provided by libc and clock APIs by libc. Keep libdl only.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("rexglue-sdk/src/core/CMakeLists.txt")
-          s = p.read_text()
-          old = """if(APPLE)
-              target_link_libraries(rexcore PRIVATE pthread)
-          elseif(UNIX)
-              target_link_libraries(rexcore PRIVATE pthread rt dl)
-          endif()"""
-          new = """if(APPLE)
-              target_link_libraries(rexcore PRIVATE pthread)
-          elseif(ANDROID)
-              target_link_libraries(rexcore PRIVATE dl)
-          elseif(UNIX)
-              target_link_libraries(rexcore PRIVATE pthread rt dl)
-          endif()"""
-          if s.count(old) != 1:
-              raise SystemExit("Expected ReXGlue core POSIX link block was not found")
-          p.write_text(s.replace(old, new, 1))
-          PY
-          grep -n -A6 'if(APPLE)' rexglue-sdk/src/core/CMakeLists.txt
-          # ReXGlue v0.10.0's UI CMake unconditionally probes Linux desktop
-          # X11/Wayland packages on Android (ANDROID is also UNIX). Skip only
-          # those desktop dependencies for the Android cross-build.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("rexglue-sdk/src/ui/CMakeLists.txt")
-          s = p.read_text()
-          old = "if(UNIX AND NOT APPLE)\n    find_package(PkgConfig REQUIRED)"
-          new = "if(UNIX AND NOT APPLE AND NOT ANDROID)\n    find_package(PkgConfig REQUIRED)"
-          if old not in s:
-              raise SystemExit("Expected ReXGlue UI desktop-dependency guard was not found; refusing an unsafe patch")
-          p.write_text(s.replace(old, new, 1))
-          PY
-          grep -n "NOT ANDROID" rexglue-sdk/src/ui/CMakeLists.txt
-          # NDK r27 libc++ omits floating-point std::from_chars. ReXGlue already
-          # has a locale-independent fallback for Apple; enable it for Android
-          # too (Bionic provides newlocale/strtof_l/strtod_l).
+          # The Android fork's source depends on ReXGlue's downstream patch:
+          # it adds the PC keyboard/mouse remapping API (InputContext, PadOutput,
+          # SetContextBindings, SetMouseOptions), Android surfaces and runtime fixes.
+          # Without this patch the C++ build fails after the expensive toolchain stages.
+          git apply --check --exclude=thirdparty/FFmpeg --exclude=thirdparty/sdl3 rexglue-sdk-gtav-linux.patch
+          git apply --exclude=thirdparty/FFmpeg --exclude=thirdparty/sdl3 rexglue-sdk-gtav-linux.patch
+          MNK=rexglue-sdk/include/rex/input/mnk/mnk_input_driver.h
+          grep -q "enum class InputContext" "$MNK"
+          grep -q "enum class PadOutput" "$MNK"
+          grep -q "SetContextBindings" "$MNK"
+          grep -q "SetMouseOptions" "$MNK"
+          # NDK r27 libc++ omits floating-point std::from_chars. Keep the
+          # SDK's locale-independent fallback enabled for Android as well.
           python3 - <<'PY'
           from pathlib import Path
           p = Path("rexglue-sdk/include/rex/string/numeric.h")
@@ -156,28 +129,11 @@ jobs:
           count = s.count("#if REX_PLATFORM_MAC")
           if count != 4:
               raise SystemExit(f"Expected four platform guards in numeric.h, found {count}")
-          p.write_text(s.replace("#if REX_PLATFORM_MAC", "#if REX_PLATFORM_MAC || defined(ANDROID)"))
+          p.write_text(s.replace("#if REX_PLATFORM_MAC", "#if REX_PLATFORM_MAC || defined(__ANDROID__)"))
           PY
-          grep -n "defined(ANDROID)" rexglue-sdk/include/rex/string/numeric.h
-          # NDK r27 libc++ lacks clock_cast/clock_time_conversion. Reuse the
-          # compatibility shim already provided by ReXGlue for Apple libc++.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("rexglue-sdk/include/rex/chrono/chrono.h")
-          s = p.read_text()
-          old = "#ifdef __APPLE__\n// Apple libc++ does not expose clock_time_conversion or clock_cast."
-          new = "#if defined(__APPLE__) || defined(ANDROID)\n// Apple and Android NDK libc++ do not expose clock_time_conversion or clock_cast."
-          if s.count(old) != 1:
-              raise SystemExit("Expected ReXGlue chrono compatibility guard was not found; refusing an unsafe patch")
-          p.write_text(s.replace(old, new, 1))
-          PY
-          grep -n "Android NDK libc++" rexglue-sdk/include/rex/chrono/chrono.h
-          # Bionic does not expose getcontext/makecontext/swapcontext. Replace
-          # ReXGlue's POSIX ucontext fiber backend with an AArch64 ABI context switch.
-          # The patch script also excludes Android from the POSIX ucontext header path.
-          python3 tools/android/patch_rexglue_android_fibers.py
-          # libc++ gates jthread/stop_token behind its experimental feature macro.
-          # Keep this define on every SDK translation unit via build_sdk.sh.
+          grep -n "defined(__ANDROID__)" rexglue-sdk/include/rex/string/numeric.h
+          grep -n -A5 "if(ANDROID)" rexglue-sdk/src/core/CMakeLists.txt
+          grep -n "REX_PLATFORM_ANDROID" rexglue-sdk/include/rex/platform.h
 
       - name: Build ReXGlue Android SDK
         shell: bash
