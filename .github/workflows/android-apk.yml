@@ -194,6 +194,15 @@ jobs:
           test -f thirdparty/plume/CMakeLists.txt
           test -f thirdparty/plume/contrib/volk/volk.h
           test -f thirdparty/plume/contrib/Vulkan-Headers/include/vulkan/vulkan.h
+          # The Android fork carries a required downstream Plume API/backend patch.
+          # It adds trackedLayout/resetAhead/setPresentMinimumDuration and the Vulkan
+          # synchronization hooks used by deferred_list.h and renderer.cpp. Without it,
+          # the game renderer cannot compile against upstream Plume.
+          git -C thirdparty/plume apply --check ../../plume-gtav.patch
+          git -C thirdparty/plume apply ../../plume-gtav.patch
+          grep -q "trackedLayout(const RenderTexture" thirdparty/plume/plume_vulkan.h
+          grep -q "resetAhead() override" thirdparty/plume/plume_vulkan.h
+          grep -q "setPresentMinimumDuration" thirdparty/plume/plume_render_interface.h
 
       - name: Build Android shell and game setup libraries
         shell: bash
