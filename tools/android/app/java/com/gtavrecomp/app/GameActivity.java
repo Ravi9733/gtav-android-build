@@ -54,9 +54,9 @@ public class GameActivity extends SDLActivity {
         for (String name : executableTools) {
             File tool = new File(nativeDir, name);
             if (!tool.canExecute()) {
-                return "The installed APK cannot execute a required build tool:\\n"
+                return "The installed APK cannot execute a required build tool:\n"
                     + tool.getAbsolutePath()
-                    + "\\n\\nReinstall the complete v0.6.0 APK.";
+                    + "\n\nReinstall the complete v0.6.0 APK.";
             }
         }
         File external = getExternalFilesDir(null);
