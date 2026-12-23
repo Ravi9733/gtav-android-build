@@ -12,10 +12,10 @@ header = root / "include/rex/thread/fiber.h"
 cmake = root / "src/core/CMakeLists.txt"
 
 s = header.read_text()
-old = """#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+old = """#if (REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID) || REX_PLATFORM_MAC
 #if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
 """
-new = """#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+new = """#if (REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID) || REX_PLATFORM_MAC
 #if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
 """
 assert s.count(old) == 1, "fiber.h platform include block changed"
@@ -37,7 +37,7 @@ namespace rex::thread {
 """
 assert s.count(old2) == 1, "fiber.h include terminator changed"
 s = s.replace(old2, new2, 1)
-old3 = """#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+old3 = """#elif (REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID) || REX_PLATFORM_MAC
   ucontext_t context_{};
   std::vector<uint8_t> stack_;
   void (*entry_)(void*) = nullptr;
@@ -47,7 +47,7 @@ old3 = """#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
   static void Trampoline();
 #endif
 """
-new3 = """#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+new3 = """#elif (REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID) || REX_PLATFORM_MAC
   ucontext_t context_{};
   std::vector<uint8_t> stack_;
   void (*entry_)(void*) = nullptr;
