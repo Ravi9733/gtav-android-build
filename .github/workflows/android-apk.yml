@@ -122,9 +122,21 @@ jobs:
           grep -q "enum class PadOutput" "$MNK"
           grep -q "SetContextBindings" "$MNK"
           grep -q "SetMouseOptions" "$MNK"
-          # Keep the numeric header untouched here: the upstream Android patch
-          # and selected NDK are validated by the SDK compile stage below.
-          test -f rexglue-sdk/include/rex/string/numeric.h
+          # Android NDK libc++ does not provide floating-point std::from_chars
+          # in this pinned toolchain. Reuse ReXGlue's existing C-locale fallback
+          # for Android as well as Apple, including its locale.h declarations.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("rexglue-sdk/include/rex/string/numeric.h")
+          s = p.read_text()
+          old = "#if REX_PLATFORM_MAC"
+          count = s.count(old)
+          if count != 4:
+              raise SystemExit(f"numeric.h compatibility guard mismatch: expected 4, found {count}")
+          s = s.replace(old, "#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID")
+          p.write_text(s)
+          PY
+          grep -n "REX_PLATFORM_MAC || REX_PLATFORM_ANDROID" rexglue-sdk/include/rex/string/numeric.h
           grep -n -A5 "if(ANDROID)" rexglue-sdk/src/core/CMakeLists.txt
           grep -n "REX_PLATFORM_ANDROID" rexglue-sdk/include/rex/platform.h
 
