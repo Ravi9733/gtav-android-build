@@ -48,4 +48,21 @@ STRIP=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
 "$STRIP" -o "$W/out/dxc" "$W/android/bin/dxc"
 "$STRIP" -o "$W/out/libdxcompiler.so" "$(readlink -f "$W/android/lib/libdxcompiler.so")"
 cp "$SRC/LICENSE.TXT" "$W/out/LICENSE-dxc.txt"
+
+# Validate both outputs before XenosRecomp or APK packaging consumes them.
+# dxc is an executable PIE; libdxcompiler is the shared library loaded beside it.
+READELF=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-linux-x86_64}/bin/llvm-readelf
+for f in "$W/out/dxc" "$W/out/libdxcompiler.so"; do
+  "$READELF" -h "$f" | grep -q 'Machine:.*AArch64' || { echo "not an AArch64 DXC output: $f"; exit 1; }
+  "$READELF" -h "$f" | grep -q 'Type:.*DYN' || { echo "DXC output is not PIE/shared ELF: $f"; exit 1; }
+  LOADS=$("$READELF" -l "$f" | awk '$1 == "LOAD" { print $NF }')
+  [ -n "$LOADS" ] || { echo "no ELF LOAD segments: $f"; exit 1; }
+  while IFS= read -r align; do
+    [ -n "$align" ] || continue
+    [ "$((align))" -ge 16384 ] || { echo "DXC LOAD segment is not 16 KiB aligned ($align): $f"; exit 1; }
+  done <<< "$LOADS"
+done
+"$READELF" -d "$W/out/dxc" | grep -Fq 'Shared library: [libdxcompiler.so]' || {
+  echo "dxc is not dynamically linked to the bundled libdxcompiler.so"; exit 1;
+}
 ls -la "$W/out"
