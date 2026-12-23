@@ -309,6 +309,14 @@ ws = ws.replace(old_surface, new_surface, 1)
 window.write_text(ws)
 print("Excluded desktop X11/Wayland surface backend from Android UI build")
 
+# REX_PLATFORM_LINUX is also true on Android; X11 is only for GNU/Linux.
+ws = window.read_text()
+assert ws.count("#elif REX_PLATFORM_LINUX") == 2, "Expected two GNU/Linux-only SDL window branches"
+ws = ws.replace("#elif REX_PLATFORM_LINUX", "#elif REX_PLATFORM_GNU_LINUX")
+window.write_text(ws)
+print("Restricted X11 SDL window code to GNU/Linux (not Android)")
+
+
 
 
 
