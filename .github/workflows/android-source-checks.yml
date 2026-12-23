@@ -1,0 +1,61 @@
+name: Android source checks
+
+on:
+  push:
+    branches:
+      - fix/android-apk-javac-fail-fast
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-source-checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check Android build scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for script in \
+            tools/android/build_apk.sh \
+            tools/android/build_sdk.sh \
+            tools/android/build_game.sh \
+            tools/android/build_llvm.sh \
+            tools/android/build_dxc.sh \
+            tools/android/build_xr.sh \
+            tools/android/make_kit.sh \
+            tools/android/make_shell.sh; do
+            bash -n "$script"
+          done
+
+      - name: Validate Android manifest and release wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("tools/android/app/AndroidManifest.xml").getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          assert root.attrib.get("package") == "com.gtavrecomp.app"
+          app = root.find("application")
+          assert app is not None
+          assert app.attrib.get(ns + "extractNativeLibs") == "true"
+          activities = {a.attrib.get(ns + "name"): a for a in app.findall("activity")}
+          assert "com.gtavrecomp.app.SetupActivity" in activities
+          assert "com.gtavrecomp.app.GameActivity" in activities
+          print("Android manifest: OK")
+          PY
+          grep -q 'Wl,-z,max-page-size=16384' tools/android/build_sdk.sh
+          grep -q 'Wl,-z,max-page-size=16384' tools/android/build_game.sh
+          grep -q 'libdxcompiler.so' tools/android/build_apk.sh
+          grep -q 'libxenosrecomp_exe.so' tools/android/build_apk.sh
+
+      - name: Check whitespace errors
+        run: git diff --check
