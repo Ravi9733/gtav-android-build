@@ -114,6 +114,7 @@ for name, first_api in sorted(libs.items()):
         print(name)
 PY
 )
+SYSTEM_LIBS=$(printf '%s\n' "$SYSTEM_LIBS" | tr '\n' ' ')
 for f in "$LIBDIR"/*.so; do
   DYNAMIC=$("$READELF" -d "$f") || { echo "cannot read ELF dynamic section: $f" >&2; exit 1; }
   while IFS= read -r dep; do
