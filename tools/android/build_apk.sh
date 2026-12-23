@@ -25,9 +25,18 @@ mkdir -p "$OUT"
 cd "$OUT"
 rm -rf classes stage && mkdir -p classes stage/lib/arm64-v8a
 
-javac --release 17 -nowarn -classpath "$JAR" -d classes \
-  $(find "$SDL_JAVA" "$APP/java" -name '*.java') 2>&1 | grep -v "^Note:" || true
+# Do not hide javac failures: a half-built classes/ directory can otherwise reach d8
+# and produce an APK that installs but fails at launch.
+JAVAC_LOG=$OUT/javac.log
+if ! javac --release 17 -nowarn -classpath "$JAR" -d classes \
+  $(find "$SDL_JAVA" "$APP/java" -name '*.java') >"$JAVAC_LOG" 2>&1; then
+  cat "$JAVAC_LOG" >&2
+  echo "Java compilation failed; refusing to package an incomplete APK." >&2
+  exit 1
+fi
+sed '/^Note:/d' "$JAVAC_LOG"
 "$BT/d8" --release --min-api 30 --lib "$JAR" --output stage $(find classes -name '*.class')
+[ -s stage/classes.dex ] || { echo "d8 did not produce classes.dex" >&2; exit 1; }
 
 MANIFEST=$APP/AndroidManifest.xml
 NAME=gtav-recomp
