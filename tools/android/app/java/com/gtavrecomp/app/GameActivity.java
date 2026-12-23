@@ -1,6 +1,7 @@
 package com.gtavrecomp.app;
 
 import android.os.Bundle;
+import android.app.AlertDialog;
 import android.util.Log;
 import android.view.WindowManager;
 
@@ -21,8 +22,56 @@ import org.libsdl.app.SDLActivity;
 public class GameActivity extends SDLActivity {
     private static final String TAG = "GtavRecomp";
 
+    /**
+     * Catch an incomplete release install before SDL loads libmain.so and starts the native
+     * renderer. The public APK relies on the on-device build kit and shader tools being present;
+     * a missing component otherwise looks like a silent black screen.
+     */
+    private String releaseRuntimeProblem() {
+        if (!isReleaseLayout(this)) return null;
+        String[] required = {
+            "libmain.so", "libgtav_fast.so", "libgtav_setup.so",
+            "librexruntime.so", "librexgpu-xenos.so", "libc++_shared.so",
+            "libclang_exe.so", "liblld_exe.so", "libdxc_exe.so",
+            "libdxcompiler.so", "libxenosrecomp_exe.so", "librexglue_exe.so"
+        };
+        File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
+        for (String name : required) {
+            File file = new File(nativeDir, name);
+            if (!file.isFile() || file.length() == 0) {
+                return "The installed APK is incomplete. Missing native component:\\n"
+                    + file.getAbsolutePath()
+                    + "\\n\\nReinstall the complete v0.6.0 APK.";
+            }
+        }
+        File external = getExternalFilesDir(null);
+        if (external == null) return "Android did not provide the app's files directory.";
+        File shaderHeader = new File(external, "tools/shader_common.h");
+        if (!shaderHeader.isFile() || shaderHeader.length() == 0) {
+            return "The shader support files are not installed. Open the setup screen and press "
+                + "Install again so the APK can unpack its build tools.";
+        }
+        File game = new File(getFilesDir(), "libgtav_game.so");
+        if (!game.isFile() || game.length() == 0) {
+            return "The game library has not been built on this device. Return to setup and press Install.";
+        }
+        return null;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        String problem = releaseRuntimeProblem();
+        if (problem != null) {
+            super.onCreate(savedInstanceState);
+            new AlertDialog.Builder(this)
+                .setTitle("GTA V cannot start")
+                .setMessage(problem)
+                .setPositiveButton("OK", (dialog, which) -> finish())
+                .setOnCancelListener(dialog -> finish())
+                .show();
+            Log.e(TAG, problem);
+            return;
+        }
         // SDL picks the orientation from the window it creates (the runtime's is resizable, so
         // portrait was allowed): the game is landscape only.
         try {
