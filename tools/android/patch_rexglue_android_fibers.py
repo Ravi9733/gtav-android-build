@@ -217,4 +217,18 @@ new_api = "if (__ANDROID_API__ >= 26) {"
 assert ms.count(old_api) == 1, "memory_posix.cpp Android API-level check changed"
 memory.write_text(ms.replace(old_api, new_api, 1))
 print("Patched Android API-level check for API 30+")
+# The v0.10.0 POSIX threading unit includes a project-local Android header
+# that is not part of the pinned SDK. NDK provides the equivalent public API.
+threading = root / "src/core/threading_posix.cpp"
+ts = threading.read_text()
+old_include = "#include <rex/main_android.h>"
+new_include = "#include <android/api-level.h>"
+assert ts.count(old_include) == 1, "threading_posix.cpp Android header include changed"
+ts = ts.replace(old_include, new_include, 1)
+old_level = "rex::GetAndroidApiLevel()"
+new_level = "android_get_device_api_level()"
+assert ts.count(old_level) == 1, "threading_posix.cpp Android API-level call changed"
+threading.write_text(ts.replace(old_level, new_level, 1))
+print("Patched Android threading to use NDK API-level API")
+
 
