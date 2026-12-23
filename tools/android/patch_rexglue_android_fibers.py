@@ -234,12 +234,12 @@ print("Patched Android threading to use NDK API-level API")
 # implementation. Use the portable std::mutex path on Android instead.
 ts = threading.read_text()
 robust_guards = [
-    ("#if REX_PLATFORM_LINUX\\n    // Use robust mutexes so waits can recover if owner thread terminates.",
-     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\\n    // Use robust mutexes so waits can recover if owner thread terminates."),
-    ("#if REX_PLATFORM_LINUX\\n    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());",
-     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\\n    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());"),
-    ("#if REX_PLATFORM_LINUX\\n        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());",
-     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\\n        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());"),
+    ("#if REX_PLATFORM_LINUX\n    // Use robust mutexes so waits can recover if owner thread terminates.",
+     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\n    // Use robust mutexes so waits can recover if owner thread terminates."),
+    ("#if REX_PLATFORM_LINUX\n    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());",
+     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\n    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());"),
+    ("#if REX_PLATFORM_LINUX\n        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());",
+     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\n        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());"),
 ]
 for old_guard, new_guard in robust_guards:
     assert ts.count(old_guard) == 1, "threading_posix.cpp robust mutex guard changed"
