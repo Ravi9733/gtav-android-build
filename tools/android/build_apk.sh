@@ -112,10 +112,15 @@ for f in "$LIBDIR"/*.so; do
     exit 1
   done < <("$READELF" -d "$f" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p')
 done
-# The shader translator must be launchable at the exact names shader_compiler.cpp expects.
-for f in librexruntime.so librexgpu-xenos.so libc++_shared.so libxenosrecomp_exe.so libdxc_exe.so libdxcompiler.so; do
-  [ -s "$LIBDIR/$f" ] || { echo "missing runtime/shader component: $f" >&2; exit 1; }
+# The runtime is required in both layouts; shader tools are required in the public release.
+for f in librexruntime.so librexgpu-xenos.so libc++_shared.so; do
+  [ -s "$LIBDIR/$f" ] || { echo "missing runtime component: $f" >&2; exit 1; }
 done
+if [ "${RELEASE:-0}" = 1 ]; then
+  for f in libxenosrecomp_exe.so libdxc_exe.so libdxcompiler.so; do
+    [ -s "$LIBDIR/$f" ] || { echo "missing shader translator component: $f" >&2; exit 1; }
+  done
+fi
 cp base.apk unaligned.apk
 (cd stage && zip -q -X ../unaligned.apk classes.dex && zip -q -X -0 -r ../unaligned.apk lib)
 
