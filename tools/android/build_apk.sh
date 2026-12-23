@@ -99,6 +99,18 @@ for f in "$LIBDIR"/*.so; do
   "$READELF" -h "$f" | grep -q 'Machine:.*AArch64' || {
     echo "not an AArch64 ELF: $f" >&2; exit 1;
   }
+  # APK zip alignment alone does not make ELF LOAD segments 16 KiB compatible.
+  # All app-bundled native objects must have been linked with max-page-size=16384.
+  LOADS=$("$READELF" -l "$f" | awk '$1 == "LOAD" { print $NF }')
+  [ -n "$LOADS" ] || { echo "no ELF LOAD segments found: $f" >&2; exit 1; }
+  while IFS= read -r align; do
+    [ -n "$align" ] || continue
+    value=$((align))
+    [ "$value" -ge 16384 ] || {
+      echo "ELF LOAD segment is not 16 KiB aligned ($align): $f" >&2
+      exit 1
+    }
+  done <<< "$LOADS"
 done
 # Use the NDK's API-level metadata, not every library in the sysroot: the latter also
 # contains stubs introduced after minSdkVersion 30 and could hide an unavailable DT_NEEDED.
