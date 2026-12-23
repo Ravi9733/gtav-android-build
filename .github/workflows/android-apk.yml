@@ -220,6 +220,15 @@ jobs:
           source "$HOME/android-tools/env.sh"
           bash tools/android/build_xr.sh 2
 
+      - name: Fetch Plume renderer dependency
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p thirdparty
+          git clone --filter=blob:none https://github.com/renderbag/plume.git thirdparty/plume
+          git -C thirdparty/plume checkout --detach c0a9bf93b1f9bbe688e053e3e7ef1120f8777240
+          test -f thirdparty/plume/CMakeLists.txt
+
       - name: Build Android shell and game setup libraries
         shell: bash
         run: |
