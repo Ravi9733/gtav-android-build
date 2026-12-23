@@ -60,6 +60,14 @@ if [ "${RELEASE:-0}" = 1 ]; then
   done
   mkdir -p assets
   "$ROOT/tools/android/make_kit.sh" "$OUT/assets/kit.zip"
+  # Fail packaging if the on-device installer would unpack an incomplete build kit. In particular,
+  # shader_common.h is copied from this asset before the runtime starts XenosRecomp.
+  for entry in tools/shader_common.h tools/game_dll/gtav_manifest.toml tools/game_dll/expected.txt android/interface/gtav_hooks.h; do
+    unzip -Z1 "$OUT/assets/kit.zip" | grep -Fqx "$entry" || {
+      echo "build kit is missing required entry: $entry" >&2
+      exit 1
+    }
+  done
   cp "$ROOT/tools/android/legacy_shells.txt" "$OUT/assets/legacy_shells.txt"
   ASSETS=(-A "$OUT/assets")
 fi
@@ -86,8 +94,20 @@ if [ "${RELEASE:-0}" = 1 ]; then
   cp "$TC_DXC/libdxcompiler.so" $L/libdxcompiler.so
   cp "$TC_XR/XenosRecomp" $L/libxenosrecomp_exe.so
   cp "$ROOT/rexglue-sdk/out/install/android-arm64/bin/rexglue" $L/librexglue_exe.so
+  # The shader translator and the on-device compiler are executed directly from nativeLibraryDir.
+  # Preserve executable mode explicitly: llvm-strip/zip must not leave a valid ELF that cannot exec.
+  chmod 755 "$L/libclang_exe.so" "$L/liblld_exe.so" "$L/libdxc_exe.so" \
+            "$L/libxenosrecomp_exe.so" "$L/librexglue_exe.so"
 fi
 "$NDK_BIN/bin/llvm-strip" --strip-debug stage/lib/arm64-v8a/*.so
+if [ "${RELEASE:-0}" = 1 ]; then
+  # Stripping must preserve the executable bit too; enforce it again on the final packaged files.
+  chmod 755 "$LIBDIR/libclang_exe.so" "$LIBDIR/liblld_exe.so" "$LIBDIR/libdxc_exe.so" \
+            "$LIBDIR/libxenosrecomp_exe.so" "$LIBDIR/librexglue_exe.so"
+  for f in libclang_exe.so liblld_exe.so libdxc_exe.so libxenosrecomp_exe.so librexglue_exe.so; do
+    [ -x "$LIBDIR/$f" ] || { echo "tool is not executable in APK staging: $f" >&2; exit 1; }
+  done
+fi
 
 # Catch the class of release failure reported for v0.6.0: a shader tool is present but
 # one of its ELF shared-library dependencies is absent from the APK. Check every packaged
@@ -165,6 +185,25 @@ fi
 "$BT/zipalign" -c -P 16 4 "$NAME.apk"
 "$BT/apksigner" verify --verbose "$NAME.apk"
 [ -s "$NAME.apk" ] || { echo "APK output is missing or empty: $NAME.apk" >&2; exit 1; }
+# Inspect the signed ZIP, not just the staging directory: ensure the release tools and shader
+# runtime really made it into the artifact that will be installed on the phone.
+if [ "${RELEASE:-0}" = 1 ]; then
+  APK_ENTRIES=$(unzip -Z1 "$NAME.apk")
+  for f in libmain.so libgtav_fast.so libgtav_setup.so librexruntime.so librexgpu-xenos.so \
+           libc++_shared.so libclang_exe.so liblld_exe.so libdxc_exe.so libdxcompiler.so \
+           libxenosrecomp_exe.so librexglue_exe.so; do
+    printf '%s\\n' "$APK_ENTRIES" | grep -Fqx "lib/arm64-v8a/$f" || {
+      echo "signed APK is missing lib/arm64-v8a/$f" >&2
+      exit 1
+    }
+  done
+  for f in kit.zip legacy_shells.txt recipe.txt; do
+    printf '%s\\n' "$APK_ENTRIES" | grep -Fqx "assets/$f" || {
+      echo "signed APK is missing assets/$f" >&2
+      exit 1
+    }
+  done
+fi
 rm -f unaligned.apk aligned.apk base.apk res.zip
 ls -lh "$NAME.apk"
 if [ "$1" = install ]; then
