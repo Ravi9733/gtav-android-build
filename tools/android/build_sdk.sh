@@ -15,7 +15,11 @@ if [ "$step" = configure ] || [ "$step" = all ]; then
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_shared \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23 \
     -DCMAKE_C_FLAGS="-march=armv8.2-a+lse+rcpc+dotprod" -DCMAKE_CXX_FLAGS="-march=armv8.2-a+lse+rcpc+dotprod -fno-semantic-interposition" \
-    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-Bsymbolic-functions" \
+    # Android 15+ devices may use 16 KiB pages. Keep every SDK .so compatible;
+    # the APK packaging check rejects smaller ELF LOAD alignment.
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-Bsymbolic-functions -Wl,-z,max-page-size=16384" \
+    -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF \
     -DSDL_X11=OFF -DSDL_WAYLAND=OFF
