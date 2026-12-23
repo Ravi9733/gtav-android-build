@@ -231,8 +231,8 @@ jobs:
           # after checking out the exact Plume revision.
           git -C thirdparty/plume submodule update --init --recursive --depth 1
           test -f thirdparty/plume/CMakeLists.txt
-          test -f thirdparty/plume/thirdparty/volk/volk.h || test -f thirdparty/plume/volk/volk.h
-          find thirdparty/plume -name volk.h -print -quit | grep -q .
+          test -f thirdparty/plume/contrib/volk/volk.h
+          test -f thirdparty/plume/contrib/Vulkan-Headers/include/vulkan/vulkan.h
 
       - name: Build Android shell and game setup libraries
         shell: bash
