@@ -230,5 +230,22 @@ new_level = "android_get_device_api_level()"
 assert ts.count(old_level) == 1, "threading_posix.cpp Android API-level call changed"
 threading.write_text(ts.replace(old_level, new_level, 1))
 print("Patched Android threading to use NDK API-level API")
+# Android bionic does not expose the robust-mutex API used by the Linux
+# implementation. Use the portable std::mutex path on Android instead.
+ts = threading.read_text()
+robust_guards = [
+    ("#if REX_PLATFORM_LINUX\\n    // Use robust mutexes so waits can recover if owner thread terminates.",
+     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\\n    // Use robust mutexes so waits can recover if owner thread terminates."),
+    ("#if REX_PLATFORM_LINUX\\n    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());",
+     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\\n    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());"),
+    ("#if REX_PLATFORM_LINUX\\n        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());",
+     "#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID\\n        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());"),
+]
+for old_guard, new_guard in robust_guards:
+    assert ts.count(old_guard) == 1, "threading_posix.cpp robust mutex guard changed"
+    ts = ts.replace(old_guard, new_guard, 1)
+threading.write_text(ts)
+print("Disabled Linux robust-mutex extensions on Android")
+
 
 
