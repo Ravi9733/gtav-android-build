@@ -156,7 +156,11 @@ bool Run(const std::vector<std::string>& args) {
   for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
   argv.push_back(nullptr);
   posix_spawn_file_actions_t fa;
-  posix_spawn_file_actions_init(&fa);
+  int action_err = posix_spawn_file_actions_init(&fa);
+  if (action_err != 0) {
+    REXLOG_ERROR("[native] cannot initialize shader-tool process actions: {}", std::strerror(action_err));
+    return false;
+  }
   // Keep shader-tool diagnostics: the v0.6.0 Android release had a shader translator startup
   // failure. Sending stderr to /dev/null made a missing ELF dependency indistinguishable from
   // a shader translation error, leaving only a black/missing draw with no useful log.
@@ -164,8 +168,13 @@ bool Run(const std::vector<std::string>& args) {
   fs::create_directories(CacheDir(), log_ec);
   const fs::path tool_log = CacheDir() /
       (fs::path(args[0]).filename() == XenosRecompPath().filename() ? "xenosrecomp.log" : "dxc.log");
-  posix_spawn_file_actions_addopen(&fa, 1, tool_log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
-  posix_spawn_file_actions_adddup2(&fa, 1, 2);
+  action_err = posix_spawn_file_actions_addopen(&fa, 1, tool_log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (action_err == 0) action_err = posix_spawn_file_actions_adddup2(&fa, 1, 2);
+  if (action_err != 0) {
+    posix_spawn_file_actions_destroy(&fa);
+    REXLOG_ERROR("[native] cannot redirect shader-tool log {}: {}", tool_log.string(), std::strerror(action_err));
+    return false;
+  }
   // The tools' shared libraries (libdxcompiler.so) are next to them, in the APK's library folder.
   std::vector<std::string> env_s;
   for (char** e = environ; *e; ++e)
@@ -183,7 +192,13 @@ bool Run(const std::vector<std::string>& args) {
   }
   setpriority(PRIO_PROCESS, id_t(pid), 5);  // below the game's threads
   int st = 0;
-  while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
+  pid_t waited;
+  do {
+    waited = waitpid(pid, &st, 0);
+  } while (waited < 0 && errno == EINTR);
+  if (waited < 0) {
+    REXLOG_ERROR("[native] cannot wait for shader tool {}: {}", args[0], std::strerror(errno));
+    return false;
   }
   const bool ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
   if (!ok) {
