@@ -100,10 +100,20 @@ for f in "$LIBDIR"/*.so; do
     echo "not an AArch64 ELF: $f" >&2; exit 1;
   }
 done
-# Use the NDK's actual Android sysroot as the system-library allow-list rather than
-# a hand-maintained list: a missing platform library must not be mistaken for a bundled one.
-SYSROOT="$NDK_BIN/sysroot/usr/lib/aarch64-linux-android"
-SYSTEM_LIBS=$(find -L "$SYSROOT" -type f -name '*.so' -exec basename {} \; | sort -u)
+# Use the NDK's API-level metadata, not every library in the sysroot: the latter also
+# contains stubs introduced after minSdkVersion 30 and could hide an unavailable DT_NEEDED.
+SYSTEM_LIBS_JSON="$ANDROID_NDK_HOME/meta/system_libs.json"
+[ -s "$SYSTEM_LIBS_JSON" ] || { echo "missing NDK system library metadata: $SYSTEM_LIBS_JSON" >&2; exit 1; }
+SYSTEM_LIBS=$(python3 - "$SYSTEM_LIBS_JSON" 30 <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    libs = json.load(f)
+minimum = int(sys.argv[2])
+for name, first_api in sorted(libs.items()):
+    if int(first_api) <= minimum:
+        print(name)
+PY
+)
 for f in "$LIBDIR"/*.so; do
   DYNAMIC=$("$READELF" -d "$f") || { echo "cannot read ELF dynamic section: $f" >&2; exit 1; }
   while IFS= read -r dep; do
