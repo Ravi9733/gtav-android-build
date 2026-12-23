@@ -136,6 +136,19 @@ jobs:
           p.write_text(s.replace("#if REX_PLATFORM_MAC", "#if REX_PLATFORM_MAC || defined(ANDROID)"))
           PY
           grep -n "defined(ANDROID)" rexglue-sdk/include/rex/string/numeric.h
+          # NDK r27 libc++ lacks clock_cast/clock_time_conversion. Reuse the
+          # compatibility shim already provided by ReXGlue for Apple libc++.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("rexglue-sdk/include/rex/chrono/chrono.h")
+          s = p.read_text()
+          old = "#ifdef __APPLE__\n// Apple libc++ does not expose clock_time_conversion or clock_cast."
+          new = "#if defined(__APPLE__) || defined(ANDROID)\n// Apple and Android NDK libc++ do not expose clock_time_conversion or clock_cast."
+          if s.count(old) != 1:
+              raise SystemExit("Expected ReXGlue chrono compatibility guard was not found; refusing an unsafe patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          grep -n "Android NDK libc++" rexglue-sdk/include/rex/chrono/chrono.h
 
       - name: Build ReXGlue Android SDK
         shell: bash
