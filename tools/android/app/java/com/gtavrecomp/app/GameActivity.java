@@ -44,6 +44,21 @@ public class GameActivity extends SDLActivity {
                     + "\n\nReinstall the complete v0.6.0 APK.";
             }
         }
+        // Android executes these tools directly from nativeLibraryDir. A copied ELF that lost
+        // its executable bit is present but still cannot launch, which otherwise looks like a
+        // shader-translation black screen later in startup.
+        String[] executableTools = {
+            "libclang_exe.so", "liblld_exe.so", "libdxc_exe.so",
+            "libxenosrecomp_exe.so", "librexglue_exe.so"
+        };
+        for (String name : executableTools) {
+            File tool = new File(nativeDir, name);
+            if (!tool.canExecute()) {
+                return "The installed APK cannot execute a required build tool:\\n"
+                    + tool.getAbsolutePath()
+                    + "\\n\\nReinstall the complete v0.6.0 APK.";
+            }
+        }
         File external = getExternalFilesDir(null);
         if (external == null) return "Android did not provide the app's files directory.";
         File shaderHeader = new File(external, "tools/shader_common.h");
