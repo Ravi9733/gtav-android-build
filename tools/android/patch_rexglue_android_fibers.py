@@ -316,6 +316,85 @@ ws = ws.replace("#elif REX_PLATFORM_LINUX", "#elif REX_PLATFORM_GNU_LINUX")
 window.write_text(ws)
 print("Restricted X11 SDL window code to GNU/Linux (not Android)")
 
+# ReXGlue v0.10.0 references AndroidNativeWindowSurface from the Vulkan
+# presenter, but the pinned SDK tag does not ship its declaration or SDL
+# window adapter. Supply the small SDL3/ANativeWindow bridge required by the
+# already-present VK_ANDROID_surface path.
+android_surface_header = root / "include/rex/ui/surface_android.h"
+android_surface_header.write_text(r"""#pragma once
+
+#include <android/native_window.h>
+
+#include <rex/ui/surface.h>
+
+namespace rex::ui {
+
+class AndroidNativeWindowSurface final : public Surface {
+ public:
+  explicit AndroidNativeWindowSurface(ANativeWindow* window) : window_(window) {
+    if (window_) {
+      ANativeWindow_acquire(window_);
+    }
+  }
+
+  ~AndroidNativeWindowSurface() override {
+    if (window_) {
+      ANativeWindow_release(window_);
+    }
+  }
+
+  TypeIndex GetType() const override { return kTypeIndex_AndroidNativeWindow; }
+  ANativeWindow* window() const { return window_; }
+
+ protected:
+  bool GetSizeImpl(uint32_t& width_out, uint32_t& height_out) const override {
+    if (!window_) {
+      width_out = height_out = 0;
+      return false;
+    }
+    width_out = static_cast<uint32_t>(ANativeWindow_getWidth(window_));
+    height_out = static_cast<uint32_t>(ANativeWindow_getHeight(window_));
+    return width_out != 0 && height_out != 0;
+  }
+
+ private:
+  ANativeWindow* window_ = nullptr;
+};
+
+}  // namespace rex::ui
+""")
+
+ws = window.read_text()
+android_include = """#if REX_PLATFORM_ANDROID
+#include <rex/ui/surface_android.h>
+#endif
+"""
+if android_include not in ws:
+    include_anchor = '#include <rex/ui/window_sdl.h>\n'
+    assert ws.count(include_anchor) == 1, "window_sdl.h include anchor changed"
+    ws = ws.replace(include_anchor, include_anchor + "\n" + android_include, 1)
+
+old_android_branch = """#elif REX_PLATFORM_GNU_LINUX
+  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+  if (allowed_types & Surface::kTypeFlag_WaylandSurface) {"""
+new_android_branch = """#elif REX_PLATFORM_ANDROID
+  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+  if (allowed_types & Surface::kTypeFlag_AndroidNativeWindow) {
+    auto* native_window = static_cast<ANativeWindow*>(
+        SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+    if (native_window) {
+      return std::make_unique<AndroidNativeWindowSurface>(native_window);
+    }
+  }
+#elif REX_PLATFORM_GNU_LINUX
+  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+  if (allowed_types & Surface::kTypeFlag_WaylandSurface) {"""
+assert ws.count(old_android_branch) == 1, "SDL Android surface insertion point changed"
+ws = ws.replace(old_android_branch, new_android_branch, 1)
+window.write_text(ws)
+print("Added missing Android ANativeWindow Vulkan surface adapter")
+
+
 
 
 
