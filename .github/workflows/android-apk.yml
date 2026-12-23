@@ -123,6 +123,19 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
           grep -n "NOT ANDROID" rexglue-sdk/src/ui/CMakeLists.txt
+          # NDK r27 libc++ omits floating-point std::from_chars. ReXGlue already
+          # has a locale-independent fallback for Apple; enable it for Android
+          # too (Bionic provides newlocale/strtof_l/strtod_l).
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("rexglue-sdk/include/rex/string/numeric.h")
+          s = p.read_text()
+          count = s.count("#if REX_PLATFORM_MAC")
+          if count != 4:
+              raise SystemExit(f"Expected four platform guards in numeric.h, found {count}")
+          p.write_text(s.replace("#if REX_PLATFORM_MAC", "#if REX_PLATFORM_MAC || defined(ANDROID)"))
+          PY
+          grep -n "defined(ANDROID)" rexglue-sdk/include/rex/string/numeric.h
 
       - name: Build ReXGlue Android SDK
         shell: bash
