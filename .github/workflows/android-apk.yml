@@ -149,6 +149,9 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
           grep -n "Android NDK libc++" rexglue-sdk/include/rex/chrono/chrono.h
+          # Bionic does not expose getcontext/makecontext/swapcontext. Replace
+          # ReXGlue's POSIX ucontext fiber backend with an AArch64 ABI context switch.
+          python3 tools/android/patch_rexglue_android_fibers.py
           # libc++ gates jthread/stop_token behind its experimental feature macro.
           # Keep this define on every SDK translation unit via build_sdk.sh.
 
