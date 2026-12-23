@@ -130,7 +130,17 @@ public class GameActivity extends SDLActivity {
      * player's libgtav_game.so comes from their PC's Build for Android, see SetupActivity).
      */
     static boolean isReleaseLayout(android.content.Context c) {
-        return new File(c.getApplicationInfo().nativeLibraryDir, "libgtav_fast.so").exists();
+        // libgtav_fast.so is the normal release marker. Also recognize the release build kit:
+        // if that one library is accidentally absent, preflight must still run and report it
+        // instead of falling through to SDL's native loader and crashing at a black screen.
+        if (new File(c.getApplicationInfo().nativeLibraryDir, "libgtav_fast.so").exists()) {
+            return true;
+        }
+        try (java.io.InputStream ignored = c.getAssets().open("kit.zip")) {
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /** The release defaults (tools/android/args.txt): files/args.txt lines come after and win. */
