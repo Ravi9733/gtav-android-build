@@ -35,7 +35,7 @@ fi
 "$CMAKE" -S "$SRC" -B "$W/android" -G Ninja -C "$SRC/cmake/caches/PredefinedParams.cmake" \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wno-invalid-specialization" \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wno-invalid-partial-specialization" \
   -DLLVM_TABLEGEN="$W/host/bin/llvm-tblgen" -DCLANG_TABLEGEN="$W/host/bin/clang-tblgen" \
   -DLLVM_DEFAULT_TARGET_TRIPLE=dxil-ms-dx -DLLVM_HOST_TRIPLE=aarch64-linux-android \
   -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF -DHLSL_INCLUDE_TESTS=OFF \
