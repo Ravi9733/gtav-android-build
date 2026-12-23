@@ -149,6 +149,8 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
           grep -n "Android NDK libc++" rexglue-sdk/include/rex/chrono/chrono.h
+          # libc++ gates jthread/stop_token behind its experimental feature macro.
+          # Keep this define on every SDK translation unit via build_sdk.sh.
 
       - name: Build ReXGlue Android SDK
         shell: bash
