@@ -166,6 +166,11 @@ bool Run(const std::vector<std::string>& args) {
   // a shader translation error, leaving only a black/missing draw with no useful log.
   std::error_code log_ec;
   fs::create_directories(CacheDir(), log_ec);
+  if (log_ec) {
+    REXLOG_ERROR("[native] cannot create shader cache/log directory {}: {}", CacheDir().string(), log_ec.message());
+    posix_spawn_file_actions_destroy(&fa);
+    return false;
+  }
   const fs::path tool_log = CacheDir() /
       (fs::path(args[0]).filename() == XenosRecompPath().filename() ? "xenosrecomp.log" : "dxc.log");
   action_err = posix_spawn_file_actions_addopen(&fa, 1, tool_log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
@@ -244,6 +249,14 @@ bool CompileHlsl(const fs::path& hlsl, const std::string& name, bool pixel) {
   if (!pixel) args.push_back("-fvk-invert-y");
   args.insert(args.end(), {"-Fo", tmp.string(), hlsl.string()});
   if (!Run(args)) return false;
+  std::error_code output_ec;
+  const auto output_size = fs::file_size(tmp, output_ec);
+  if (output_ec || output_size == 0 || output_size % sizeof(uint32_t) != 0) {
+    REXLOG_ERROR("[native] DXC did not produce valid SPIR-V for {}: {}",
+                 name, output_ec ? output_ec.message()
+                                 : (output_size == 0 ? "empty output" : "output size is not a multiple of 4"));
+    return false;
+  }
 #ifdef __ANDROID__
   {
     // No shaderInt64 on Adreno (Vulkan 1.1): 64-bit integers -> uvec2.
@@ -342,9 +355,15 @@ bool Compile(const std::string& name) {
   const fs::path cache = CacheDir();
   const bool pixel = name.rfind("ps_", 0) == 0;
   const fs::path bin = cache / (name + ".bin"), hlsl = cache / (name + ".hlsl");
-  if (!Run({XenosRecompPath().string(), bin.string(), hlsl.string(), ShaderCommonPath().string()}) ||
-      !fs::exists(hlsl))
+  if (!Run({XenosRecompPath().string(), bin.string(), hlsl.string(), ShaderCommonPath().string()}))
     return false;
+  std::error_code hlsl_ec;
+  const auto hlsl_size = fs::file_size(hlsl, hlsl_ec);
+  if (hlsl_ec || hlsl_size == 0) {
+    REXLOG_ERROR("[native] XenosRecomp did not produce a usable HLSL file for {}: {}",
+                 name, hlsl_ec ? hlsl_ec.message() : "empty output");
+    return false;
+  }
 #ifdef __ANDROID__
   {
     // Every shader's constants from uniform buffers (the Adreno path, as the PC pack made them).
