@@ -103,7 +103,7 @@ done
 # Use the NDK's actual Android sysroot as the system-library allow-list rather than
 # a hand-maintained list: a missing platform library must not be mistaken for a bundled one.
 SYSROOT="$NDK_BIN/sysroot/usr/lib/aarch64-linux-android"
-SYSTEM_LIBS=$(find -L "$SYSROOT" -type f -name '*.so' -printf '%f\n' | sort -u)
+SYSTEM_LIBS=$(find -L "$SYSROOT" -type f -name '*.so' -exec basename {} \; | sort -u)
 for f in "$LIBDIR"/*.so; do
   DYNAMIC=$("$READELF" -d "$f") || { echo "cannot read ELF dynamic section: $f" >&2; exit 1; }
   while IFS= read -r dep; do
