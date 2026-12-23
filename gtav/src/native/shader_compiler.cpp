@@ -157,7 +157,14 @@ bool Run(const std::vector<std::string>& args) {
   argv.push_back(nullptr);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
-  posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+  // Keep shader-tool diagnostics: the v0.6.0 Android release had a shader translator startup
+  // failure. Sending stderr to /dev/null made a missing ELF dependency indistinguishable from
+  // a shader translation error, leaving only a black/missing draw with no useful log.
+  std::error_code log_ec;
+  fs::create_directories(CacheDir(), log_ec);
+  const fs::path tool_log = CacheDir() /
+      (fs::path(args[0]).filename() == XenosRecompPath().filename() ? "xenosrecomp.log" : "dxc.log");
+  posix_spawn_file_actions_addopen(&fa, 1, tool_log.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
   posix_spawn_file_actions_adddup2(&fa, 1, 2);
   // The tools' shared libraries (libdxcompiler.so) are next to them, in the APK's library folder.
   std::vector<std::string> env_s;
@@ -170,12 +177,25 @@ bool Run(const std::vector<std::string>& args) {
   pid_t pid = -1;
   int err = posix_spawn(&pid, argv[0], &fa, nullptr, argv.data(), envp.data());
   posix_spawn_file_actions_destroy(&fa);
-  if (err != 0) return false;
+  if (err != 0) {
+    REXLOG_ERROR("[native] could not start shader tool {}: {}", args[0], std::strerror(err));
+    return false;
+  }
   setpriority(PRIO_PROCESS, id_t(pid), 5);  // below the game's threads
   int st = 0;
   while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
   }
-  return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+  const bool ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+  if (!ok) {
+    if (WIFEXITED(st))
+      REXLOG_ERROR("[native] shader tool {} exited {} (details: {})", args[0], WEXITSTATUS(st), tool_log.string());
+    else if (WIFSIGNALED(st))
+      REXLOG_ERROR("[native] shader tool {} killed by signal {} (details: {})", args[0], WTERMSIG(st),
+                   tool_log.string());
+    else
+      REXLOG_ERROR("[native] shader tool {} failed (details: {})", args[0], tool_log.string());
+  }
+  return ok;
 #else
   std::string cmd = "nice -n 5 ";  // below the game's threads, like BELOW_NORMAL on Windows
   if (const char* cpus = gtav::linux_threads::BackgroundCpuList(); cpus && *cpus) cmd += std::string("taskset -c ") + cpus + " ";
