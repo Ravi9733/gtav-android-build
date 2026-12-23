@@ -39,9 +39,9 @@ public class GameActivity extends SDLActivity {
         for (String name : required) {
             File file = new File(nativeDir, name);
             if (!file.isFile() || file.length() == 0) {
-                return "The installed APK is incomplete. Missing native component:\\n"
+                return "The installed APK is incomplete. Missing native component:\n"
                     + file.getAbsolutePath()
-                    + "\\n\\nReinstall the complete v0.6.0 APK.";
+                    + "\n\nReinstall the complete v0.6.0 APK.";
             }
         }
         File external = getExternalFilesDir(null);
