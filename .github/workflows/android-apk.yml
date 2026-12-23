@@ -109,6 +109,20 @@ jobs:
           git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git rexglue-sdk
           git -C rexglue-sdk submodule update --init --recursive
           test -f rexglue-sdk/CMakeLists.txt
+          # ReXGlue v0.10.0's UI CMake unconditionally probes Linux desktop
+          # X11/Wayland packages on Android (ANDROID is also UNIX). Skip only
+          # those desktop dependencies for the Android cross-build.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("rexglue-sdk/src/ui/CMakeLists.txt")
+          s = p.read_text()
+          old = "if(UNIX AND NOT APPLE)\n    find_package(PkgConfig REQUIRED)"
+          new = "if(UNIX AND NOT APPLE AND NOT ANDROID)\n    find_package(PkgConfig REQUIRED)"
+          if old not in s:
+              raise SystemExit("Expected ReXGlue UI desktop-dependency guard was not found; refusing an unsafe patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          grep -n "NOT ANDROID" rexglue-sdk/src/ui/CMakeLists.txt
 
       - name: Build ReXGlue Android SDK
         shell: bash
