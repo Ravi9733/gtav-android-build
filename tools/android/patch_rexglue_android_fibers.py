@@ -207,3 +207,14 @@ android_cpp = android_cpp.replace(
 )
 (root / "src/core/fiber_android.cpp").write_text(android_cpp)
 print("Applied Android AArch64 fiber backend")
+# ReXGlue's POSIX memory backend uses this Android-only API-level query.
+# The APK targets Android 11 (API 30) or newer, so the API-26 branch is
+# guaranteed at compile time; avoid a nonexistent rex::GetAndroidApiLevel().
+memory = root / "src/core/memory_posix.cpp"
+ms = memory.read_text()
+old_api = "if (rex::GetAndroidApiLevel() >= 26) {"
+new_api = "if (__ANDROID_API__ >= 26) {"
+assert ms.count(old_api) == 1, "memory_posix.cpp Android API-level check changed"
+memory.write_text(ms.replace(old_api, new_api, 1))
+print("Patched Android API-level check for API 30+")
+
