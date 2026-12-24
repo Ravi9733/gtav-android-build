@@ -1,14 +1,14 @@
 # Runtime flags for the Android build (pushed to files/args.txt; GameActivity adds the data paths).
 # Same as play.sh's native "on" mode.
---headless=false
+--headless=true
 --log_level=info
 --gtav_native=on
 --gtav_fps_limit=0
---gpu_skip_rendering=false
+--gpu_skip_rendering=true
 --gpu_skip_rendering_lag_ms=6
 --vsync=false
 --gtav_native_vsync=true
 --vulkan_log_debug_messages=false
---window_presenter=true
+--window_presenter=false
 # Phones have ~7 GB shared with the GPU: keep the texture cache smaller than desktop's 1 GB.
 --gtav_native_texture_budget_mb=384
