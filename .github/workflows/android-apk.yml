@@ -190,6 +190,15 @@ jobs:
           git clone --filter=blob:none https://github.com/hedge-dev/XenosRecomp.git thirdparty/XenosRecomp
           git -C thirdparty/XenosRecomp checkout --detach 70a084c2392378818a4da4086e8e3420b4c3ea8d
           git -C thirdparty/XenosRecomp submodule update --init --recursive --depth 1
+          # Required GTA V shader translator patch: GTA V vertex shaders can reference
+          # fetch slots absent from their reflection table (for example s16). The upstream
+          # translator only emits descriptor macros for reflected samplers, so DXC then
+          # reports undeclared s16_Texture2DDescriptorIndex / s16_SamplerDescriptorIndex.
+          # Apply the repository's pinned compatibility patch before compiling XenosRecomp.
+          git -C thirdparty/XenosRecomp apply --check ../../xenosrecomp-gtav.patch
+          git -C thirdparty/XenosRecomp apply ../../xenosrecomp-gtav.patch
+          grep -q 'FETCH_SLOT_COUNT = 32' thirdparty/XenosRecomp/XenosRecomp/shader_recompiler.cpp
+          grep -q 's{}_Texture{}DescriptorIndex' thirdparty/XenosRecomp/XenosRecomp/shader_recompiler.cpp
           test -f thirdparty/XenosRecomp/CMakeLists.txt
           test -f thirdparty/XenosRecomp/thirdparty/CMakeLists.txt
           test -f thirdparty/XenosRecomp/XenosRecomp/CMakeLists.txt
