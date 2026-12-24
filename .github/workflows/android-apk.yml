@@ -102,6 +102,27 @@ jobs:
           source "$HOME/android-tools/env.sh"
           test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 
+      # Validate the largest source-level dependency mismatch BEFORE building LLVM/DXC.
+      # The upstream Android fork patch contains Apple-only hunks that do not apply to
+      # the pinned Plume snapshot; skip those backends and patch the shared + Vulkan API.
+      - name: Fetch and preflight patched Plume renderer (fast fail)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p thirdparty
+          git clone --filter=blob:none https://github.com/renderbag/plume.git thirdparty/plume
+          git -C thirdparty/plume checkout --detach c0a9bf93b1f9bbe688e053e3e7ef1120f8777240
+          git -C thirdparty/plume submodule update --init --recursive --depth 1
+          test -f thirdparty/plume/CMakeLists.txt
+          test -f thirdparty/plume/contrib/volk/volk.h
+          test -f thirdparty/plume/contrib/Vulkan-Headers/include/vulkan/vulkan.h
+          git -C thirdparty/plume apply --check --exclude=plume_apple.mm --exclude=plume_metal.cpp --exclude=plume_metal.h ../../plume-gtav.patch
+          git -C thirdparty/plume apply --exclude=plume_apple.mm --exclude=plume_metal.cpp --exclude=plume_metal.h ../../plume-gtav.patch
+          grep -q "trackedLayout(const RenderTexture" thirdparty/plume/plume_vulkan.h
+          grep -q "resetAhead() override" thirdparty/plume/plume_vulkan.h
+          grep -q "setPresentMinimumDuration" thirdparty/plume/plume_render_interface.h
+          grep -q "resolveBarriers" thirdparty/plume/plume_vulkan.h
+
       - name: Fetch and patch the exact ReXGlue SDK used by v0.6.0
         shell: bash
         run: |
@@ -180,29 +201,6 @@ jobs:
           set -euxo pipefail
           source "$HOME/android-tools/env.sh"
           bash tools/android/build_xr.sh 2
-
-      - name: Fetch Plume renderer dependency
-        shell: bash
-        run: |
-          set -euxo pipefail
-          mkdir -p thirdparty
-          git clone --filter=blob:none https://github.com/renderbag/plume.git thirdparty/plume
-          git -C thirdparty/plume checkout --detach c0a9bf93b1f9bbe688e053e3e7ef1120f8777240
-          # Plume uses volk as a git submodule; initialize pinned nested deps
-          # after checking out the exact Plume revision.
-          git -C thirdparty/plume submodule update --init --recursive --depth 1
-          test -f thirdparty/plume/CMakeLists.txt
-          test -f thirdparty/plume/contrib/volk/volk.h
-          test -f thirdparty/plume/contrib/Vulkan-Headers/include/vulkan/vulkan.h
-          # The Android fork carries a required downstream Plume API/backend patch.
-          # It adds trackedLayout/resetAhead/setPresentMinimumDuration and the Vulkan
-          # synchronization hooks used by deferred_list.h and renderer.cpp. Without it,
-          # the game renderer cannot compile against upstream Plume.
-          git -C thirdparty/plume apply --check ../../plume-gtav.patch
-          git -C thirdparty/plume apply ../../plume-gtav.patch
-          grep -q "trackedLayout(const RenderTexture" thirdparty/plume/plume_vulkan.h
-          grep -q "resetAhead() override" thirdparty/plume/plume_vulkan.h
-          grep -q "setPresentMinimumDuration" thirdparty/plume/plume_render_interface.h
 
       - name: Build Android shell and game setup libraries
         shell: bash
