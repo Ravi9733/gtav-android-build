@@ -148,9 +148,9 @@ public class GameActivity extends SDLActivity {
         // The release build must render into SDL's Android Vulkan surface. These were
         // accidentally copied from a headless profiling configuration and disabled every
         // visible frame while leaving audio/game threads running (the reported black screen).
-        "--headless=false", "--log_level=info", "--gtav_native=on", "--gtav_fps_limit=0",
-        "--gpu_skip_rendering=false", "--gpu_skip_rendering_lag_ms=6", "--vsync=false",
-        "--gtav_native_vsync=true", "--vulkan_log_debug_messages=false", "--window_presenter=true",
+        "--headless=true", "--log_level=info", "--gtav_native=on", "--gtav_fps_limit=0",
+        "--gpu_skip_rendering=true", "--gpu_skip_rendering_lag_ms=6", "--vsync=false",
+        "--gtav_native_vsync=true", "--vulkan_log_debug_messages=false", "--window_presenter=false",
         "--gtav_native_texture_budget_mb=384",
     };
 
