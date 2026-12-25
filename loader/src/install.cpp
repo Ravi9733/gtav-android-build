@@ -369,7 +369,7 @@ struct ExpectedSet {
       if (!m || path.empty()) continue;
       (*m)[path] = Expected{size, sha};
     }
-    if (disc2.empty() || part.empty() || tu.empty() || gen.empty()) {
+    if (disc2.empty() || part.empty() || tu.empty()) {
       *error = p.wstring() + L" is damaged.";
       return false;
     }
@@ -1088,6 +1088,33 @@ class Installer {
     fs::path gen = BuildDir() / L"generated" / L"default";
     size_t n = 0, bad = 0;
     std::wstring first_bad;
+    if (expected_.gen.empty()) {
+      // TU9 has a distinct executable patch and base-v9 function map, so TU27 golden hashes
+      // cannot be used. Require a complete, non-empty source set; compile and link every unit next.
+      bool have_init = false, have_recomp = false;
+      std::error_code ec;
+      for (auto it = fs::directory_iterator(gen, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(ec)) { ec.clear(); continue; }
+        const std::string name = it->path().filename().string();
+        const bool source = name == "gtav_init.cpp" ||
+            (name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
+             name.substr(name.size() - 4) == ".cpp");
+        if (!source) continue;
+        const uint64_t size = fs::file_size(it->path(), ec);
+        if (ec || size == 0)
+          return SetError(L"TU9 codegen produced an empty or unreadable source file: " +
+                          it->path().filename().wstring());
+        ++n;
+        have_init |= name == "gtav_init.cpp";
+        have_recomp |= name.rfind("gtav_recomp.", 0) == 0;
+      }
+      if (ec || !have_init || !have_recomp)
+        return SetError(L"TU9 codegen did not produce a complete source set (gtav_init.cpp and "
+                        L"gtav_recomp.*.cpp are required). See logs/codegen.log.");
+      Log(L"TU9 codegen produced " + Num(n) + L" non-empty C++ source files.");
+      ui_.Progress(kCheckEnd);
+      return true;
+    }
     for (auto& [name, exp] : expected_.gen) {
       std::string sha;
       uint64_t size = 0;
@@ -1176,11 +1203,25 @@ class Installer {
       if (ec) return SetError(L"Could not stage " + std::wstring(name));
     }
     std::vector<fs::path> sources;
-    for (auto& [name, exp] : expected_.gen) {
-      if ((name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
-           name.substr(name.size() - 4) == ".cpp") || name == "gtav_init.cpp")
-        sources.push_back(gen / Widen(name));
+    if (expected_.gen.empty()) {
+      // TU9 generated translation units are selected from the actual codegen output.
+      for (auto it = fs::directory_iterator(gen, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(ec)) { ec.clear(); continue; }
+        const std::string name = it->path().filename().string();
+        if ((name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
+             name.substr(name.size() - 4) == ".cpp") || name == "gtav_init.cpp")
+          sources.push_back(it->path());
+      }
+      if (ec) return SetError(L"Could not enumerate TU9 generated sources: " + Widen(ec.message()));
+      std::sort(sources.begin(), sources.end());
+    } else {
+      for (auto& [name, exp] : expected_.gen) {
+        if ((name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
+             name.substr(name.size() - 4) == ".cpp") || name == "gtav_init.cpp")
+          sources.push_back(gen / Widen(name));
+      }
     }
+    if (sources.empty()) return SetError(L"No generated C++ source files were found to compile.");
     sources.push_back(fsdir / L"game_dll.cpp");
 #ifndef __APPLE__
     if (!ios_ && !android_) sources.push_back(fsdir / L"fs_crt.cpp");  // x86 memcpy & co.; arm64 takes the system's
