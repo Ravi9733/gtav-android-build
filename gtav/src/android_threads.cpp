@@ -67,7 +67,7 @@ REXCVAR_DEFINE_BOOL(gtav_android_background_little, true, "GTAV",
 REXCVAR_DEFINE_INT32(gtav_android_job_nice, -8, "GTAV",
                      "Android: nice value of the game's job threads, the ones the game itself raised "
                      "above normal (live)");
-REXCVAR_DEFINE_INT32(gtav_android_audio_nice, 0, "GTAV",
+REXCVAR_DEFINE_INT32(gtav_android_audio_nice, -6, "GTAV",
                      "Android: nice value of the game's audio mixer thread (live)");
 REXCVAR_DEFINE_INT32(gtav_android_render_nice, 0, "GTAV",
                      "Android: nice value of the game's render thread (live)");
