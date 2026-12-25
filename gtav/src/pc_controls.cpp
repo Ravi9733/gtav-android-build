@@ -30,7 +30,6 @@
 
 #include "native/safe_read.h"
 #include "script_call.h"
-#include "trainer.h"
 #include "native/touch_controls.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -308,7 +307,6 @@ REX_HOOK_RAW(sub_82CE9CA8) {
       gtav::native::SetPlayerPose(std::bit_cast<float>(xyz[0]), std::bit_cast<float>(xyz[1]),
                                   std::bit_cast<float>(xyz[2]), heading, int(context));
     }
-    gtav::trainer::Tick(ctx, base, ped);  // the trainer page's requests and switches
     if (REXCVAR_GET(gtav_debug_commands)) {
       static auto next = now;
       if (now >= next) {
