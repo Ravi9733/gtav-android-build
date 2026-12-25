@@ -6,7 +6,6 @@
 #include "touch_controls.h"
 #include "controls.h"
 #include "menu_style.h"
-#include "trainer_menu.h"
 #include "../bug_report.h"
 #include "shader_compiler.h"
 
@@ -47,7 +46,6 @@ struct Input {
 std::mutex g_input_mutex;
 std::vector<Input> g_input;
 std::atomic<bool> g_open{false};
-std::atomic<bool> g_trainer_page{false};  // the open menu shows the trainer, not the settings
 bool g_controls_open = false;
 std::mutex g_notice_mutex;
 std::string g_notice;
@@ -220,7 +218,6 @@ void Build(uint32_t fps, double frame_ms) {
   ImGui::SetNextWindowSize(ImVec2(std::min(display.x * 0.94f, 800.0f * g_scale), 0.0f), ImGuiCond_Always);
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
-  const bool trainer_page = g_trainer_page.load();
   if (!ImGui::Begin("Menu###menu", &open, flags)) {
     ImGui::End();
     return;
@@ -228,19 +225,12 @@ void Build(uint32_t fps, double frame_ms) {
 #else
   ImGui::SetNextWindowPos(ImVec2(40.0f * g_scale, 40.0f * g_scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(520.0f * g_scale, 0.0f), ImGuiCond_FirstUseEver);
-  const bool trainer_page = g_trainer_page.load();
-  if (!ImGui::Begin(trainer_page ? "Trainer (" GTAV_TRAINER_COMBO " / B to close)###menu"
-                                 : "Settings (F1 / Esc / B to close)###menu",
-                    &open, ImGuiWindowFlags_NoCollapse)) {
+  if (!ImGui::Begin("Settings (F1 / Esc / B to close)###menu", &open, ImGuiWindowFlags_NoCollapse)) {
     ImGui::End();
     return;
   }
 #endif
   {  // the pages as tabs, the frame rate beside them (and, on phones, the Close the title bar would hold)
-    if (menu_style::PageTab("Settings", !trainer_page)) g_trainer_page = false;
-    ImGui::SameLine();
-    if (menu_style::PageTab("Trainer", trainer_page)) g_trainer_page = true;
-    ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%u fps  (%.1f ms)", fps, frame_ms);
 #if GTAV_MENU_PHONE
@@ -251,13 +241,6 @@ void Build(uint32_t fps, double frame_ms) {
   }
   ImGui::Separator();
 
-  if (trainer_page) {
-    trainer_menu::DrawContents(g_scale);
-    ImGui::TextDisabled("Controller: " GTAV_TRAINER_COMBO " opens and closes this page; D-pad + A to select, B to close.");
-    ImGui::End();
-    if (!open) g_open = false;
-    return;
-  }
   bool changed = false;
   auto check = [&](const char* label, const char* name, const char* help) {
     bool v = GetBool(name);
@@ -583,7 +566,7 @@ void Build(uint32_t fps, double frame_ms) {
     accuracy();
     textures();
     shaders();
-    ImGui::TextDisabled("Controller: " GTAV_SETTINGS_COMBO " opens and closes this menu; " GTAV_TRAINER_COMBO " the trainer; D-pad + A to change, B to close.");
+    ImGui::TextDisabled("Controller: " GTAV_SETTINGS_COMBO " opens and closes this menu; D-pad + A to change, B to close.");
   }
 #else
   presets();
@@ -631,7 +614,7 @@ void Build(uint32_t fps, double frame_ms) {
   bug_report();
   ImGui::Separator();
   check("Touch controls", "gtav_touch_controls", "The on-screen gamepad (hidden while a controller is connected).");
-  ImGui::TextDisabled("Controller: " GTAV_SETTINGS_COMBO " opens/closes this menu; " GTAV_TRAINER_COMBO " the trainer; D-pad + A to change, B to close.");
+  ImGui::TextDisabled("Controller: " GTAV_SETTINGS_COMBO " opens/closes this menu; D-pad + A to change, B to close.");
 #endif
   if (changed) SaveSettings();
   ImGui::End();
@@ -645,22 +628,8 @@ void Build(uint32_t fps, double frame_ms) {
 
 void OnEscape() {
   const bool was_open = g_open.load();
-  g_trainer_page = false;  // the settings chord, F1, Esc and the touch Menu button open the settings
   g_open = !was_open;
   if (!was_open) {
-    std::lock_guard lock(g_input_mutex);
-    g_input.clear();
-  }
-}
-void OnTrainerToggle() {
-  const bool was_open = g_open.load();
-  if (was_open && g_trainer_page) {
-    g_open = false;
-    return;
-  }
-  g_trainer_page = true;
-  if (!was_open) {
-    g_open = true;
     std::lock_guard lock(g_input_mutex);
     g_input.clear();
   }
