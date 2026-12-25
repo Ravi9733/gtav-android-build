@@ -107,7 +107,7 @@ std::filesystem::path SettingsPath() { return ExeDir() / "gtav_settings.ini"; }
 
 // Written into gtav_settings.ini; a file from an older version gets that version's corrections
 // once when it is loaded (LoadSettings).
-constexpr int kSettingsVersion = 3;
+constexpr int kSettingsVersion = 4;
 
 void SaveSettings() {
   std::ofstream out(SettingsPath());
@@ -683,6 +683,14 @@ void LoadSettings() {
         continue;
       if (rex::cvar::SetFlagByName(name, value)) REXLOG_INFO("[native] setting {} = {} (gtav_settings.ini)", name, value);
     }
+#if defined(__ANDROID__)
+    // Version 4: widescreen is the Android default. Older saved settings explicitly stored the
+    // previous false default, so migrate it once instead of silently keeping 16:9 letterboxing.
+    if (version < 4) {
+      SetBool("gtav_widescreen", true);
+      REXLOG_INFO("[native] settings from before version 4: Android widescreen enabled");
+    }
+#endif
 #if defined(__APPLE__) && TARGET_OS_IPHONE
     // Version 2 (11-27): the iPhone's "Max performance" button used to turn the per-pixel sun
     // shadows off (the desktop branch of ApplyPreset); on this renderer that is the gray 16x16
