@@ -139,3 +139,12 @@ includes = []
 0x8364E4C8 = {}  # inside sub_8364E488
 0x8366E600 = {}  # inside sub_8366E5C0
 0x836711E8 = {}  # inside sub_836711B0
+
+# TU9 unresolved tail-branch targets reported by ReXGlue 0.10.0 Analyze.
+# Declare entries without guessed sizes; ReXGlue discovers their extents.
+0x82FADE38 = {}  # branch target from 0x82CD0058
+0x82227080 = {}  # branch target from 0x82CA5C0C
+0x8344EA78 = {}  # branch target from 0x83450C68
+0x822101F0 = {}  # branch targets from 0x82210204, 0x8221020C, 0x8221021C, 0x8221022C
+0x82210230 = {}  # branch targets from 0x82210260, 0x82210268
+0x82CF1628 = {}  # branch target from 0x82CF2310
