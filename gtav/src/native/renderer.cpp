@@ -661,19 +661,15 @@ class Renderer {
 
   static void MenuInput(const SDL_Event* e) {
     switch (e->type) {
-      // Controller: the settings and trainer chords (menu.h: GTAV_SETTINGS_COMBO / GTAV_TRAINER_COMBO) open or
-      // close the menu, their two buttons in either order; while it is open the D-pad moves, A activates and
-      // B closes.
+      // Controller: the settings chord (menu.h: GTAV_SETTINGS_COMBO) opens or closes the menu,
+      // its two buttons in either order; while it is open the D-pad moves, A activates and B closes.
       case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       case SDL_EVENT_GAMEPAD_BUTTON_UP: {
-        // Android: LB + L3 for the settings, RB + R3 for the trainer (a stick click is within a thumb's reach of
-        // its shoulder). Elsewhere: RB + Back (View) for the settings, LB + Back for the trainer.
+        // Android: LB + L3. Elsewhere: RB + Back (View).
 #ifdef __ANDROID__
         constexpr SDL_GamepadButton kSettingsShoulder = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, kSettingsKey = SDL_GAMEPAD_BUTTON_LEFT_STICK;
-        constexpr SDL_GamepadButton kTrainerShoulder = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, kTrainerKey = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
 #else
         constexpr SDL_GamepadButton kSettingsShoulder = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, kSettingsKey = SDL_GAMEPAD_BUTTON_BACK;
-        constexpr SDL_GamepadButton kTrainerShoulder = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, kTrainerKey = SDL_GAMEPAD_BUTTON_BACK;
 #endif
         static bool held[SDL_GAMEPAD_BUTTON_COUNT] = {};
         const bool down = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
@@ -690,7 +686,6 @@ class Renderer {
           if (chord(SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) RequestCapture();
 #endif
           if (chord(kSettingsShoulder, kSettingsKey)) menu::OnEscape();
-          else if (chord(kTrainerShoulder, kTrainerKey)) menu::OnTrainerToggle();
         }
         // The chord's buttons never move through the menu.
         if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ||
