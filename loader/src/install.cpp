@@ -743,7 +743,7 @@ class Installer {
       uint64_t size = 0;
       if (!exp || !HashFile(data_ / L"game" / Widen(f), &sha, &size) || sha != exp->sha256)
         return SetError(L"The copied " + Widen(f) + L" is not the one this recompilation was made for "
-                        L"(Disc 2 executable and Title Update 27).");
+                        L"(Disc 2 executable and the selected title update).");
     }
     std::ofstream(data_ / L"data_installed.txt") << kDataVersion << "\n";
     ui_.Progress(1.0);
@@ -830,7 +830,7 @@ class Installer {
       auto blob = OpenFileBlob(in_.tu, &err);
       if (!blob) return SetError(L"Title update: " + err);
       if (!LooksLikeStfs(*blob))
-        return SetError(L"The title update file is not an Xbox 360 package. Pick the TU27 file "
+        return SetError(L"The title update file is not an Xbox 360 package. Pick the title update package "
                         L"itself (for example tu00000009_00000000), not a zip.");
       tu_ = OpenStfs(std::move(blob), &err);
       if (!tu_) return SetError(L"Title update: " + err);
@@ -844,7 +844,7 @@ class Installer {
         }
       }
       if (!tu_files_[name])
-        return SetError(L"The title update has no " + Widen(name) + L". Pick Title Update 27.");
+        return SetError(L"The title update has no " + Widen(name) + L". Pick the title update that matches this build.");
     }
     Log(L"Disc 1: " + disc1_->Describe());
     Log(L"Disc 2: " + disc2_->Describe());
@@ -998,8 +998,8 @@ class Installer {
     // The recompiled code is generated from exactly one executable and patch.
     for (const std::wstring& m : mismatches_) {
       if (m.find(L"default.xexp") != std::wstring::npos)
-        return SetError(L"Your title update is not Title Update 27 for this game (its default.xexp "
-                        L"differs). The recompilation is made for TU27 only.");
+        return SetError(L"The selected title update does not match this build (its default.xexp "
+                        L"differs). Use the title update required by this build.");
     }
     std::string sha;
     uint64_t size = 0;
