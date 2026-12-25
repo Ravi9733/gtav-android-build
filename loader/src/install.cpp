@@ -705,7 +705,7 @@ class Installer {
 
   // Game files the player copied over from a PC install (Android: USB copy instead of the discs,
   // which needs about half the free space). Every file the install would make must be there with
-  // its size; the executable and the patch are hashed, as the recompiled code needs exactly those.
+  // its size; the executable, XEXP patch and TU update.rpf are hashed against the selected profile.
   bool RunAdopt(const fs::path& expected, std::wstring* error) {
     error_ = error;
     std::error_code ec;
@@ -1007,11 +1007,11 @@ class Installer {
   }
 
   bool ReviewMismatches() {
-    // The recompiled code is generated from exactly one executable and patch.
+    // The recompiled code and runtime assets require the exact executable and both TU9 files.
     for (const std::wstring& m : mismatches_) {
-      if (m.find(L"default.xexp") != std::wstring::npos)
-        return SetError(L"The selected title update does not match this build (its default.xexp "
-                        L"differs). Use the title update required by this build.");
+      if (m.find(L"default.xexp") != std::wstring::npos || m.find(L"update.rpf") != std::wstring::npos)
+        return SetError(L"The selected TU9 title update does not match this build (default.xexp or "
+                        L"update.rpf differs). Use the supplied TU9 package.");
     }
     std::string sha;
     uint64_t size = 0;
