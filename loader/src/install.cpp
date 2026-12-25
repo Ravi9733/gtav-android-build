@@ -737,13 +737,16 @@ class Installer {
                       L" (all three, completely), then press Install again.");
     }
     ui_.Progress(0.5);
-    for (const char* f : {"default.xex", "default.xexp"}) {
-      const Expected* exp = Find(std::string(f) == "default.xex" ? expected_.disc2 : expected_.tu, f);
+    for (const auto& item : {std::pair<const char*, fs::path>{"default.xex", data_ / L"game" / L"default.xex"},
+                             {"default.xexp", data_ / L"game" / L"default.xexp"},
+                             {"update.rpf", data_ / L"update" / L"update.rpf"}}) {
+      const char* name = item.first;
+      const Expected* exp = Find(std::string(name) == "default.xex" ? expected_.disc2 : expected_.tu, name);
       std::string sha;
       uint64_t size = 0;
-      if (!exp || !HashFile(data_ / L"game" / Widen(f), &sha, &size) || sha != exp->sha256)
-        return SetError(L"The copied " + Widen(f) + L" is not the one this recompilation was made for "
-                        L"(Disc 2 executable and the selected title update).");
+      if (!exp || !HashFile(item.second, &sha, &size) || size != exp->size || sha != exp->sha256)
+        return SetError(L"The copied " + Widen(name) + L" does not match the selected TU9 build "
+                        L"(Disc 2 executable and title update).");
     }
     std::ofstream(data_ / L"data_installed.txt") << kDataVersion << "\n";
     ui_.Progress(1.0);

@@ -38,7 +38,7 @@ import java.util.zip.ZipInputStream;
 /**
  * First screen of the public APK, which holds no game code and no game files, only the tools to
  * make them, as the desktop downloads do. The player brings their discs: Disc 1 and Disc 2 (ISO
- * images) and Title Update 27 (the TU file). Setup then runs on the phone, like the PC installer:
+ * images) and Title Update 9 (the TU file). Setup then runs on the phone, like the PC installer:
  *  1. the game files are copied from the discs and checked file by file into the app's own folder
  *     (libgtav_setup.so, the same installer as on the PC and iPhone);
  *  2. the game executable is recompiled to C++ and compiled into the player's own game library
@@ -383,15 +383,27 @@ public class SetupActivity extends Activity {
         try {
             String e = ensureKit();
             if (e != null) return e;
-            if (!nativeIsDataInstalled(home().getAbsolutePath())) {
+            if (nativeIsDataInstalled(home().getAbsolutePath())) {
+                // An earlier APK may have installed a different title update. Never build TU9
+                // against stale data: verify the executable, XEXP and update.rpf against this kit.
+                e = nativeAdopt(home().getAbsolutePath(), expectedFile().getAbsolutePath());
+                if (e != null) {
+                    if (picked[1] != null && picked[2] != null && picked[3] != null) {
+                        e = installFromDiscs();
+                    } else {
+                        return "The installed game files do not match this TU9 build. Choose Disc 1, " +
+                            "Disc 2 and the TU9 title update, then press Install again. Details: " + e;
+                    }
+                }
+            } else {
                 // Copied from a PC (and no discs chosen): check those instead of installing from discs.
                 if (copied() && picked[1] == null && picked[2] == null && picked[3] == null) {
                     e = nativeAdopt(home().getAbsolutePath(), expectedFile().getAbsolutePath());
                 } else {
                     e = installFromDiscs();
                 }
-                if (e != null) return e;
             }
+            if (e != null) return e;
             if (cancelled.get()) return "Cancelled.";
             return gameCurrent() == null ? null : buildGame();
         } catch (Exception e) {

@@ -1,6 +1,6 @@
 // gtav - libgtav_setup.so: the Android app's setup screen (SetupActivity.java) runs the game data
 // install and the on-phone game build here, the same code the desktop and iPhone installers use (loader/src/install.cpp
-// RunDataInstall: Disc 2 + TU27 + the Disc 1 install partitions, every file checked against the
+// RunDataInstall: Disc 2 + TU9 + the Disc 1 install partitions, every file checked against the
 // pack's expected.txt, resumable). This library has no game code and no dependency on it: it loads
 // before the player's libgtav_game.so exists.
 //

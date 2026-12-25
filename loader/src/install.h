@@ -12,7 +12,7 @@ namespace loader {
 struct InstallInputs {
   std::wstring disc1;  // Disc 1 (Install): ISO image or extracted folder
   std::wstring disc2;  // Disc 2 (Play): ISO image or extracted folder
-  std::wstring tu;     // Title Update 27: the STFS package file or an extracted folder
+  std::wstring tu;     // Title Update 9: the STFS package file or an extracted folder
 };
 
 // Callbacks into the window; called from the install thread.
@@ -26,7 +26,7 @@ class InstallUi {
   virtual bool Ask(const std::wstring& question) = 0;  // yes/no, blocks the install thread
 };
 
-// Game data only (iPhone setup screen): Disc 2 files and TU27 into home/data/{game,update}, the
+// Game data only (iPhone setup screen): Disc 2 files and TU9 into home/data/{game,update}, the
 // Disc 1 install partitions into home/data/user, each checked against `expected` (expected.txt).
 bool RunDataInstall(const std::filesystem::path& home, const std::filesystem::path& expected,
                     const InstallInputs& in, InstallUi& ui, std::wstring* error);
