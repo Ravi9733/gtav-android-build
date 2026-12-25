@@ -157,7 +157,7 @@ REXCVAR_DEFINE_INT32(gtav_native_upscaler, GTAV_UPSCALER_DEFAULT, "GTAV",
 REXCVAR_DEFINE_BOOL(gtav_native_metalfx, true, "GTAV",
                     "Metal (--gtav_native_api=metal): upscale the picture to the screen with MetalFX's spatial "
                     "scaler instead of a bilinear stretch (up to 2x the rendered size)");
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__ANDROID__)
 #define GTAV_WIDESCREEN_DEFAULT true
 #else
 #define GTAV_WIDESCREEN_DEFAULT false
