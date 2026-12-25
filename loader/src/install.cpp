@@ -904,10 +904,19 @@ class Installer {
     std::error_code ec;
     auto it = done_.find(Narrow(dest.wstring()));
     if (it != done_.end() && fs::file_size(dest, ec) == e.size && !ec) {
-      copied_ += e.size;
-      Report();
-      if (exp && it->second.sha256 != exp->sha256) mismatches_.push_back(what);
-      return true;
+      // The journal only records what was written in the previous run. The destination may have
+      // been edited or damaged since then, so verify its bytes before treating it as complete.
+      std::string actual_sha;
+      uint64_t actual_size = 0;
+      if (HashFile(dest, &actual_sha, &actual_size) && actual_size == e.size &&
+          actual_sha == it->second.sha256) {
+        copied_ += e.size;
+        Report();
+        if (exp && actual_sha != exp->sha256) mismatches_.push_back(what);
+        return true;
+      }
+      Log(L"Re-copying an interrupted-install file that no longer matches its journal: " + what);
+      done_.erase(it);
     }
     ui_.Stage(L"Copying " + what + L" (" + Gb(e.size) + L")");
     OutFile out;
