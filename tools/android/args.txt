@@ -12,8 +12,3 @@
 --window_presenter=false
 # Phones have ~7 GB shared with the GPU: keep the texture cache smaller than desktop's 1 GB.
 --gtav_native_texture_budget_mb=384
-# Parallelize the expensive per-draw Vulkan recording on the little cluster.
---gtav_native_record_workers=2
---gtav_native_record_worker_cores=1
-# Keep the guest audio mixer ahead of ordinary worker work to reduce late audio frames.
---gtav_android_audio_nice=-9

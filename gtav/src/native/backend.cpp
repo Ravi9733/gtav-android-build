@@ -147,7 +147,12 @@ REXCVAR_DEFINE_BOOL(gtav_native_slot_memo, true, "GTAV",
                     "Native renderer: reuse texture-slot descriptors within a frame (slot and fetch-block memos)");
 REXCVAR_DEFINE_BOOL(gtav_native_const_reuse, true, "GTAV",
                     "Native renderer: reuse the previous draw's shared constant block and skip unchanged push constants");
-REXCVAR_DEFINE_INT32(gtav_native_record_workers, 0, "GTAV",
+#ifdef __ANDROID__
+#define GTAV_NATIVE_RECORD_WORKERS_DEFAULT 2
+#else
+#define GTAV_NATIVE_RECORD_WORKERS_DEFAULT 0
+#endif
+REXCVAR_DEFINE_INT32(gtav_native_record_workers, GTAV_NATIVE_RECORD_WORKERS_DEFAULT, "GTAV",
                      "Native renderer: threads that finish the frame's draws (constants, vertex data, binds, the "
                      "Vulkan calls) behind the render thread, which only prepares them (targets, textures, "
                      "pipelines). 0: the render thread does both. Live");

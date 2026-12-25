@@ -101,7 +101,12 @@ REXCVAR_DECLARE(double, gtav_native_hdr_peak);
 REXCVAR_DEFINE_BOOL(gtav_native_metal_pacing, true, "GTAV",
                     "Metal with --gtav_fps_limit: every frame stays on screen 1/limit s, on the display's refresh "
                     "grid (at 30 fps on a 120 Hz screen: 4 refreshes each, not 3 or 5)");
-REXCVAR_DEFINE_INT32(gtav_native_record_worker_cores, 0, "GTAV",
+#ifdef __ANDROID__
+#define GTAV_NATIVE_RECORD_WORKER_CORES_DEFAULT 1
+#else
+#define GTAV_NATIVE_RECORD_WORKER_CORES_DEFAULT 0
+#endif
+REXCVAR_DEFINE_INT32(gtav_native_record_worker_cores, GTAV_NATIVE_RECORD_WORKER_CORES_DEFAULT, "GTAV",
                      "Android, with record workers: the cores they run on. 0: the big cores, with the render "
                      "thread; 1: the little cores (leaves the big ones to the game's threads); 2: not pinned");
 REXCVAR_DEFINE_INT32(gtav_native_record_pad_ms, 0, "GTAV",
