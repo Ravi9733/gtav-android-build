@@ -66,8 +66,6 @@ set(GTAV_SOURCES
     src/crash_guards.cpp
     src/script_timer_fix.cpp
     src/pc_controls.cpp
-    src/trainer.cpp
-    src/trainer_actions.cpp
     src/bug_report.cpp
     src/frame_limit.cpp
     src/wait_profile.cpp
@@ -82,7 +80,6 @@ set(GTAV_SOURCES
     src/native/shaders.cpp
     src/native/menu.cpp
     src/native/menu_style.cpp
-    src/native/trainer_menu.cpp
     src/native/controls.cpp
     src/native/backend.cpp
     src/native/deferred_list.cpp
