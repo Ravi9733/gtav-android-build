@@ -51,7 +51,7 @@ cp "$R/build/android-llvm/llvm-project-19.1.5.src/llvm/LICENSE.TXT" "$K/LICENSES
 cp "$R/thirdparty/XenosRecomp/LICENSE.md" "$K/LICENSES/XenosRecomp.md"
 # The recipe: a hash of everything the player's game library is built from (the function list, the partition,
 # the freestanding sources, the hook and export lists and the compiler headers), not of the shell it runs with.
-# The setup screen rebuilds the game library when this changes and only then: a new shell (menu, trainer,
+# The setup screen rebuilds the game library when this changes and only then: a new shell (menu,
 # renderer) that keeps the hook list keeps the library valid. Content only, so it does not depend on file
 # times or the host.
 RECIPE=$(cd "$K" && find tools/game_dll android -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 |
