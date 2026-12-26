@@ -30,6 +30,14 @@
 
 #define REXCRT_HEAP 0
 
+// ReXGlue emits REX_FATAL for control-flow edges that Analyze could not resolve.
+// The freestanding Android PCH intentionally does not include rex/logging.h, so
+// provide the fail-closed equivalent: compile the generated diagnostic path and trap
+// only if execution ever reaches an unresolved edge. This is not a branch-map fix.
+#ifndef REX_FATAL
+#define REX_FATAL(...) __builtin_trap()
+#endif
+
 #include <stddef.h>
 #include <stdint.h>
 #if defined(__aarch64__)
