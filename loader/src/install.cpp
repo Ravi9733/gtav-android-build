@@ -1066,9 +1066,42 @@ class Installer {
     for (;;) {
       int code = c.Poll(1000);
       if (code >= 0) {
-        if (code != 0)
-          return SetError(L"Codegen failed (exit " + Num(code) + L"). See " + log.wstring() +
+        if (code != 0) {
+          // Preserve the patched executable even when Analyze/Validate fails. It contains
+          // the exact TU9 instruction bytes needed to diagnose unresolved branch targets;
+          // without this, the on-device build discards the only useful input for repair.
+          const fs::path patched = build / L"assets" / L"default_patched.xex";
+          const fs::path diagnostic = data_ / L"logs" / L"default_patched.xex";
+          std::error_code copy_ec;
+          if (fs::exists(patched, copy_ec) && !copy_ec) {
+            fs::create_directories(diagnostic.parent_path(), copy_ec);
+            if (!copy_ec) {
+              fs::copy_file(patched, diagnostic, fs::copy_options::overwrite_existing, copy_ec);
+              if (!copy_ec)
+                Log(L"Saved ReXGlue patched executable for diagnosis: " + diagnostic.wstring());
+              else
+                Log(L"Could not save patched executable: " + Widen(copy_ec.message()));
+            } else {
+              Log(L"Could not create diagnostic folder: " + Widen(copy_ec.message()));
+            }
+          } else {
+            Log(L"ReXGlue did not leave assets/default_patched.xex; no patched dump to save.");
+          }
+          // Save the exact inputs used for this run alongside the dump.
+          for (const auto& item : {
+                   std::pair{build / L"gtav_manifest.toml", data_ / L"logs" / L"gtav_manifest_used.toml"},
+                   std::pair{build / L"generated" / L"default" / L"codegen.partition.json",
+                             data_ / L"logs" / L"codegen.partition.used.json"}}) {
+            copy_ec.clear();
+            if (fs::exists(item.first, copy_ec) && !copy_ec) {
+              fs::copy_file(item.first, item.second, fs::copy_options::overwrite_existing, copy_ec);
+              if (copy_ec) Log(L"Could not save codegen input: " + item.second.wstring());
+            }
+          }
+          return SetError(L"Codegen failed (exit " + Num(code) + L"). Diagnostic files, if created, "
+                          L"are in data/logs/. See " + log.wstring() +
                           L":\n" + Widen(Tail(log, 600)));
+        }
         break;
       }
       if (ui_.Cancelled()) {
