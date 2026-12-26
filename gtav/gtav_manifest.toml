@@ -142,6 +142,9 @@ includes = []
 0x836711E8 = {}
 
 # TU9 unresolved tail-branch targets reported by ReXGlue 0.10.0 Analyze.
+# 0x83671130 is the reported destination of the branch at 0x836712A0; keep size
+# unspecified so ReXGlue discovers the extent instead of imposing a guessed bound.
+0x83671130 = {}
 # Declare entries without guessed sizes; ReXGlue discovers their extents.
 0x82FADE38 = {}
 0x82227080 = {}
