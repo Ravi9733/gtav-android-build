@@ -369,7 +369,7 @@ struct ExpectedSet {
       if (!m || path.empty()) continue;
       (*m)[path] = Expected{size, sha};
     }
-    if (disc2.empty() || part.empty() || tu.empty()) {
+    if (disc2.empty() || part.empty() || tu.empty() || gen.empty()) {
       *error = p.wstring() + L" is damaged.";
       return false;
     }
@@ -705,7 +705,7 @@ class Installer {
 
   // Game files the player copied over from a PC install (Android: USB copy instead of the discs,
   // which needs about half the free space). Every file the install would make must be there with
-  // its size; the executable, XEXP patch and TU update.rpf are hashed against the selected profile.
+  // its size; the executable and the patch are hashed, as the recompiled code needs exactly those.
   bool RunAdopt(const fs::path& expected, std::wstring* error) {
     error_ = error;
     std::error_code ec;
@@ -737,16 +737,13 @@ class Installer {
                       L" (all three, completely), then press Install again.");
     }
     ui_.Progress(0.5);
-    for (const auto& item : {std::pair<const char*, fs::path>{"default.xex", data_ / L"game" / L"default.xex"},
-                             {"default.xexp", data_ / L"game" / L"default.xexp"},
-                             {"update.rpf", data_ / L"update" / L"update.rpf"}}) {
-      const char* name = item.first;
-      const Expected* exp = Find(std::string(name) == "default.xex" ? expected_.disc2 : expected_.tu, name);
+    for (const char* f : {"default.xex", "default.xexp"}) {
+      const Expected* exp = Find(std::string(f) == "default.xex" ? expected_.disc2 : expected_.tu, f);
       std::string sha;
       uint64_t size = 0;
-      if (!exp || !HashFile(item.second, &sha, &size) || size != exp->size || sha != exp->sha256)
-        return SetError(L"The copied " + Widen(name) + L" does not match the selected TU9 build "
-                        L"(Disc 2 executable and title update).");
+      if (!exp || !HashFile(data_ / L"game" / Widen(f), &sha, &size) || sha != exp->sha256)
+        return SetError(L"The copied " + Widen(f) + L" is not the one this recompilation was made for "
+                        L"(Disc 2 executable and Title Update 27).");
     }
     std::ofstream(data_ / L"data_installed.txt") << kDataVersion << "\n";
     ui_.Progress(1.0);
@@ -833,7 +830,7 @@ class Installer {
       auto blob = OpenFileBlob(in_.tu, &err);
       if (!blob) return SetError(L"Title update: " + err);
       if (!LooksLikeStfs(*blob))
-        return SetError(L"The title update file is not an Xbox 360 package. Pick the title update package "
+        return SetError(L"The title update file is not an Xbox 360 package. Pick the TU27 file "
                         L"itself (for example tu00000009_00000000), not a zip.");
       tu_ = OpenStfs(std::move(blob), &err);
       if (!tu_) return SetError(L"Title update: " + err);
@@ -847,7 +844,7 @@ class Installer {
         }
       }
       if (!tu_files_[name])
-        return SetError(L"The title update has no " + Widen(name) + L". Pick the title update that matches this build.");
+        return SetError(L"The title update has no " + Widen(name) + L". Pick Title Update 27.");
     }
     Log(L"Disc 1: " + disc1_->Describe());
     Log(L"Disc 2: " + disc2_->Describe());
@@ -907,19 +904,10 @@ class Installer {
     std::error_code ec;
     auto it = done_.find(Narrow(dest.wstring()));
     if (it != done_.end() && fs::file_size(dest, ec) == e.size && !ec) {
-      // The journal only records what was written in the previous run. The destination may have
-      // been edited or damaged since then, so verify its bytes before treating it as complete.
-      std::string actual_sha;
-      uint64_t actual_size = 0;
-      if (HashFile(dest, &actual_sha, &actual_size) && actual_size == e.size &&
-          actual_sha == it->second.sha256) {
-        copied_ += e.size;
-        Report();
-        if (exp && actual_sha != exp->sha256) mismatches_.push_back(what);
-        return true;
-      }
-      Log(L"Re-copying an interrupted-install file that no longer matches its journal: " + what);
-      done_.erase(it);
+      copied_ += e.size;
+      Report();
+      if (exp && it->second.sha256 != exp->sha256) mismatches_.push_back(what);
+      return true;
     }
     ui_.Stage(L"Copying " + what + L" (" + Gb(e.size) + L")");
     OutFile out;
@@ -1007,11 +995,11 @@ class Installer {
   }
 
   bool ReviewMismatches() {
-    // The recompiled code and runtime assets require the exact executable and both TU9 files.
+    // The recompiled code is generated from exactly one executable and patch.
     for (const std::wstring& m : mismatches_) {
-      if (m.find(L"default.xexp") != std::wstring::npos || m.find(L"update.rpf") != std::wstring::npos)
-        return SetError(L"The selected TU9 title update does not match this build (default.xexp or "
-                        L"update.rpf differs). Use the supplied TU9 package.");
+      if (m.find(L"default.xexp") != std::wstring::npos)
+        return SetError(L"Your title update is not Title Update 27 for this game (its default.xexp "
+                        L"differs). The recompilation is made for TU27 only.");
     }
     std::string sha;
     uint64_t size = 0;
@@ -1066,42 +1054,9 @@ class Installer {
     for (;;) {
       int code = c.Poll(1000);
       if (code >= 0) {
-        if (code != 0) {
-          // Preserve the patched executable even when Analyze/Validate fails. It contains
-          // the exact TU9 instruction bytes needed to diagnose unresolved branch targets;
-          // without this, the on-device build discards the only useful input for repair.
-          const fs::path patched = build / L"assets" / L"default_patched.xex";
-          const fs::path diagnostic = data_ / L"logs" / L"default_patched.xex";
-          std::error_code copy_ec;
-          if (fs::exists(patched, copy_ec) && !copy_ec) {
-            fs::create_directories(diagnostic.parent_path(), copy_ec);
-            if (!copy_ec) {
-              fs::copy_file(patched, diagnostic, fs::copy_options::overwrite_existing, copy_ec);
-              if (!copy_ec)
-                Log(L"Saved ReXGlue patched executable for diagnosis: " + diagnostic.wstring());
-              else
-                Log(L"Could not save patched executable: " + Widen(copy_ec.message()));
-            } else {
-              Log(L"Could not create diagnostic folder: " + Widen(copy_ec.message()));
-            }
-          } else {
-            Log(L"ReXGlue did not leave assets/default_patched.xex; no patched dump to save.");
-          }
-          // Save the exact inputs used for this run alongside the dump.
-          for (const auto& item : {
-                   std::pair{build / L"gtav_manifest.toml", data_ / L"logs" / L"gtav_manifest_used.toml"},
-                   std::pair{build / L"generated" / L"default" / L"codegen.partition.json",
-                             data_ / L"logs" / L"codegen.partition.used.json"}}) {
-            copy_ec.clear();
-            if (fs::exists(item.first, copy_ec) && !copy_ec) {
-              fs::copy_file(item.first, item.second, fs::copy_options::overwrite_existing, copy_ec);
-              if (copy_ec) Log(L"Could not save codegen input: " + item.second.wstring());
-            }
-          }
-          return SetError(L"Codegen failed (exit " + Num(code) + L"). Diagnostic files, if created, "
-                          L"are in data/logs/. See " + log.wstring() +
+        if (code != 0)
+          return SetError(L"Codegen failed (exit " + Num(code) + L"). See " + log.wstring() +
                           L":\n" + Widen(Tail(log, 600)));
-        }
         break;
       }
       if (ui_.Cancelled()) {
@@ -1124,33 +1079,6 @@ class Installer {
     fs::path gen = BuildDir() / L"generated" / L"default";
     size_t n = 0, bad = 0;
     std::wstring first_bad;
-    if (expected_.gen.empty()) {
-      // TU9 has a distinct executable patch and base-v9 function map, so TU27 golden hashes
-      // cannot be used. Require a complete, non-empty source set; compile and link every unit next.
-      bool have_init = false, have_recomp = false;
-      std::error_code ec;
-      for (auto it = fs::directory_iterator(gen, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
-        if (!it->is_regular_file(ec)) { ec.clear(); continue; }
-        const std::string name = it->path().filename().string();
-        const bool source = name == "gtav_init.cpp" ||
-            (name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
-             name.substr(name.size() - 4) == ".cpp");
-        if (!source) continue;
-        const uint64_t size = fs::file_size(it->path(), ec);
-        if (ec || size == 0)
-          return SetError(L"TU9 codegen produced an empty or unreadable source file: " +
-                          it->path().filename().wstring());
-        ++n;
-        have_init |= name == "gtav_init.cpp";
-        have_recomp |= name.rfind("gtav_recomp.", 0) == 0;
-      }
-      if (ec || !have_init || !have_recomp)
-        return SetError(L"TU9 codegen did not produce a complete source set (gtav_init.cpp and "
-                        L"gtav_recomp.*.cpp are required). See logs/codegen.log.");
-      Log(L"TU9 codegen produced " + Num(n) + L" non-empty C++ source files.");
-      ui_.Progress(kCheckEnd);
-      return true;
-    }
     for (auto& [name, exp] : expected_.gen) {
       std::string sha;
       uint64_t size = 0;
@@ -1239,25 +1167,11 @@ class Installer {
       if (ec) return SetError(L"Could not stage " + std::wstring(name));
     }
     std::vector<fs::path> sources;
-    if (expected_.gen.empty()) {
-      // TU9 generated translation units are selected from the actual codegen output.
-      for (auto it = fs::directory_iterator(gen, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
-        if (!it->is_regular_file(ec)) { ec.clear(); continue; }
-        const std::string name = it->path().filename().string();
-        if ((name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
-             name.substr(name.size() - 4) == ".cpp") || name == "gtav_init.cpp")
-          sources.push_back(it->path());
-      }
-      if (ec) return SetError(L"Could not enumerate TU9 generated sources: " + Widen(ec.message()));
-      std::sort(sources.begin(), sources.end());
-    } else {
-      for (auto& [name, exp] : expected_.gen) {
-        if ((name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
-             name.substr(name.size() - 4) == ".cpp") || name == "gtav_init.cpp")
-          sources.push_back(gen / Widen(name));
-      }
+    for (auto& [name, exp] : expected_.gen) {
+      if ((name.rfind("gtav_recomp.", 0) == 0 && name.size() > 4 &&
+           name.substr(name.size() - 4) == ".cpp") || name == "gtav_init.cpp")
+        sources.push_back(gen / Widen(name));
     }
-    if (sources.empty()) return SetError(L"No generated C++ source files were found to compile.");
     sources.push_back(fsdir / L"game_dll.cpp");
 #ifndef __APPLE__
     if (!ios_ && !android_) sources.push_back(fsdir / L"fs_crt.cpp");  // x86 memcpy & co.; arm64 takes the system's
