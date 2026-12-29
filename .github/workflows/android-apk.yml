@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/android-apk-javac-fail-fast
+      - fix/tu27-android-trainer-audio-performance
   pull_request:
     branches:
       - main
