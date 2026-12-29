@@ -1483,9 +1483,31 @@ class Installer {
                 L"--hash-style=gnu", L"-O1",
                 L"--version-script=" + gen(pkg / L"interface" / L"gtav_game.exports"), L"-o", gen(tmp),
                 L"@" + gen(rsp), gen(link / L"libgtav_fast.so"), gen(link / L"librexruntime.so")};
-    Child c;
-    if (!c.Start(cmd, build, log)) return SetError(L"Could not start ld.lld");
-    if (c.Poll(INFINITE) != 0) return SetError(L"Linking failed:\n" + Widen(Tail(log, 1500)));
+    // Some Android/AArch64 LLD builds can abort while tearing down the parallel link with
+    // bionic's tagged-pointer check ("Pointer tag ... was truncated"). Keep the compiled objects
+    // and retry that same link once with LLD's documented single-thread mode; this avoids making
+    // the player repeat the multi-minute codegen/compile stages.
+    auto run_link = [&](const Args& args, const fs::path& attempt_log) {
+      Child child;
+      if (!child.Start(args, build, attempt_log)) return -1;
+      return child.Poll(INFINITE);
+    };
+    int link_code = run_link(cmd, log);
+    if (link_code != 0) {
+      ui_.Stage(L"Linker retry (single-threaded)..."); 
+      Log(L"Parallel LLD link failed; retrying once with --threads=1");
+      std::error_code remove_ec;
+      fs::remove(tmp, remove_ec);
+      Args retry = cmd;
+      retry.insert(retry.begin() + 1, L"--threads=1");
+      fs::path retry_log = data_ / L"logs" / L"link_android_retry.log";
+      link_code = run_link(retry, retry_log);
+      if (link_code != 0) {
+        return SetError(L"Linking failed on both attempts. Parallel link:\n" +
+                        Widen(Tail(log, 900)) + L"\nSingle-thread retry:\n" +
+                        Widen(Tail(retry_log, 1500)));
+      }
+    }
     std::error_code ec;
     fs::rename(tmp, out, ec);
     if (ec) return SetError(L"Could not put libgtav_game.so in place: " + Widen(ec.message()));
