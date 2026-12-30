@@ -289,44 +289,48 @@ s = s.replace(needle, '''#elif REX_PLATFORM_ANDROID
 p.write_text(s)
 PY
 
-# ReXGlue v0.10.0's SDL window backend treats Android as generic Linux and
-# unconditionally includes X11 headers. Android uses SDL's native Android
-# window surface, so omit the desktop Wayland/XCB surface code on this target.
+# ReXGlue v0.10.0's SDL window backend treats Android as generic Linux.
+# Replace the upstream desktop-only include block with an explicit Android path.
 python3 - "$SDK/src/ui/window_sdl.cpp" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-old = """#elif REX_PLATFORM_MAC
+start = s.find("#if REX_PLATFORM_WIN32", s.find("#include <rex/ui/sdl_virtual_key.h>"))
+end_marker = "\n#endif"
+end = s.find(end_marker, start)
+if start < 0 or end < 0:
+    raise SystemExit("Could not locate SDL platform include block")
+block = """#if REX_PLATFORM_WIN32
+#include <rex/ui/surface_win.h>
+#elif REX_PLATFORM_ANDROID
+#include <rex/ui/surface_android.h>
+#elif REX_PLATFORM_MAC
 #include <CoreFoundation/CoreFoundation.h>
 #include <SDL3/SDL_metal.h>
-
 #include <rex/ui/surface_mac.h>
-#else
+#elif REX_PLATFORM_LINUX
 #include <X11/Xlib-xcb.h>
 #include <rex/ui/surface_gnulinux.h>
 #endif"""
-new = """#elif REX_PLATFORM_MAC
-#include <CoreFoundation/CoreFoundation.h>
-#include <SDL3/SDL_metal.h>
-
-#include <rex/ui/surface_mac.h>
-#elif REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID
-#include <X11/Xlib-xcb.h>
-#include <rex/ui/surface_gnulinux.h>
-#endif"""
-if old not in s:
-    raise SystemExit("SDL platform include block not found")
-s = s.replace(old, new, 1)
-old = """#elif REX_PLATFORM_MAC
-  if (allowed_types & Surface::kTypeFlag_CAMetalLayer) {"""
-# Keep the Mac branch unchanged; change only the generic desktop branch below.
-old2 = """#else
-  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);"""
-new2 = """#elif REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID
-  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);"""
-if old2 not in s:
-    raise SystemExit("SDL native surface platform branch not found")
-s = s.replace(old2, new2, 1)
+s = s[:start] + block + s[end + len(end_marker):]
+# Make the matching surface factory dispatch explicitly Android, and never let
+# Android fall through into the X11/Wayland implementation.
+anchor = "#elif REX_PLATFORM_MAC\n  if (allowed_types & Surface::kTypeFlag_CAMetalLayer) {"
+android_branch = """#elif REX_PLATFORM_ANDROID
+  if (allowed_types & Surface::kTypeFlag_AndroidNativeWindow) {
+    SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+    auto* window = static_cast<ANativeWindow*>(
+        SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+    if (window) return std::make_unique<AndroidNativeWindowSurface>(window);
+  }
+"""
+if "#elif REX_PLATFORM_ANDROID\n  if (allowed_types & Surface::kTypeFlag_AndroidNativeWindow)" not in s:
+    if anchor not in s:
+        raise SystemExit("SDL surface factory Mac branch anchor missing")
+    s = s.replace(anchor, android_branch + anchor, 1)
+# The generic desktop branch must be Linux-only, not Android.
+s = s.replace("\n#else\n  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);",
+              "\n#elif REX_PLATFORM_LINUX\n  SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);", 1)
 p.write_text(s)
 PY
 
