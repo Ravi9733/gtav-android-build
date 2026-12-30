@@ -3,6 +3,8 @@ package com.gtavrecomp.app;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.WindowManager;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -53,6 +55,21 @@ public class GameActivity extends SDLActivity {
         }
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        applyImmersiveFullscreen();
+    }
+
+    private void applyImmersiveFullscreen() {
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller == null) return;
+        controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+        controller.setSystemBarsBehavior(
+            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersiveFullscreen();
     }
 
     @Override
@@ -71,9 +88,8 @@ public class GameActivity extends SDLActivity {
 
     /** The release defaults (tools/android/args.txt): files/args.txt lines come after and win. */
     private static final String[] RELEASE_ARGS = {
-        "--headless=true", "--log_level=info", "--gtav_native=on", "--gtav_fps_limit=0",
-        "--gpu_skip_rendering=true", "--gpu_skip_rendering_lag_ms=6", "--vsync=false",
-        "--gtav_native_vsync=true", "--vulkan_log_debug_messages=false", "--window_presenter=false",
+        "--log_level=info", "--gtav_native=on", "--gtav_fps_limit=0", "--vsync=false",
+        "--gtav_native_vsync=true", "--vulkan_log_debug_messages=false",
         "--gtav_native_texture_budget_mb=384",
     };
 
