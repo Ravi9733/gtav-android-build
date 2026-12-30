@@ -1,0 +1,101 @@
+name: Android APK v0.5.0 (TU27)
+
+on:
+  push:
+    branches:
+      - work/v0.5.0-base-v0.6.0-features-no-audio
+    paths:
+      - "gtav/**"
+      - "tools/android/**"
+      - "rexglue-sdk/**"
+      - "thirdparty/**"
+      - ".github/workflows/android-v050-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-v050-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build git curl wget unzip zip xz-utils             python3 python3-pip rsync pkg-config ccache             openjdk-21-jdk build-essential libxml2-dev libzstd-dev zlib1g-dev             libedit-dev libncurses-dev libtinfo-dev libffi-dev libssl-dev
+
+      - name: Install LLVM 20 host tools
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 20
+          echo "/usr/lib/llvm-20/bin" >> "$GITHUB_PATH"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "NDK_HOST_TAG=linux-x86_64" >> "$GITHUB_ENV"
+
+      - name: Install CMake 3.31.6 for DXC
+        run: |
+          mkdir -p "$RUNNER_TEMP/cmake331"
+          curl -fL https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz \
+            | tar -xz --strip-components=1 -C "$RUNNER_TEMP/cmake331"
+          echo "DXC_CMAKE=$RUNNER_TEMP/cmake331/bin/cmake" >> "$GITHUB_ENV"
+
+      - name: Prepare Android build environment
+        run: |
+          mkdir -p "$HOME/android-tools"
+          cat > "$HOME/android-tools/env.sh" <<'ENV'
+          export ANDROID_HOME="${ANDROID_SDK_ROOT}"
+          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT}/ndk/27.2.12479018"
+          export NDK_HOST_TAG=linux-x86_64
+          export PATH="/usr/lib/llvm-20/bin:${ANDROID_SDK_ROOT}/platform-tools:${PATH}"
+          ENV
+          chmod +x "$HOME/android-tools/env.sh"
+          echo "JAVA_HOME=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")" >> "$GITHUB_ENV"
+
+      - name: Build ReXGlue Android SDK
+        run: JOBS=3 bash tools/android/build_sdk.sh all
+
+      - name: Build Android LLVM compiler
+        run: bash tools/android/build_llvm.sh 3
+
+      - name: Build Android DXC shader compiler
+        run: bash tools/android/build_dxc.sh 3
+
+      - name: Build Android XenosRecomp
+        run: bash tools/android/build_xr.sh 3
+
+      - name: Build TU27 Android game shell
+        run: GAME_DLL=1 JOBS=3 bash tools/android/build_game.sh all
+
+      - name: Package v0.5.0 APK
+        run: |
+          RELEASE=1 bash tools/android/build_apk.sh
+          test -s build/android/apk/gtav-recomp-release.apk
+          cp build/android/apk/gtav-recomp-release.apk build/android/apk/GTAV-Android-v0.5.0-TU27.apk
+          sha256sum build/android/apk/GTAV-Android-v0.5.0-TU27.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTAV-Android-v0.5.0-TU27
+          path: build/android/apk/GTAV-Android-v0.5.0-TU27.apk
+          if-no-files-found: error
+          retention-days: 14
