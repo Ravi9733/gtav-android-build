@@ -204,6 +204,40 @@ if end not in s:
 s = s.replace(end, end + "#endif  // REX_PLATFORM_ANDROID\n", 1)
 source.write_text(s)
 PY
+# ReXGlue v0.10.0 also selects the GNU/Linux XCB surface translation unit
+# and pkg-config desktop dependencies for Android (CMAKE_SYSTEM_NAME is Linux).
+# Android's SDL/Vulkan path does not use that XCB surface backend.
+python3 - "$SDK/src/ui/CMakeLists.txt" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = """elseif(APPLE)
+    set(REXUI_PLATFORM_SOURCES
+        surface_mac.cpp
+    )
+else()
+    set(REXUI_PLATFORM_SOURCES
+        surface_gnulinux.cpp
+    )
+endif()"""
+new = """elseif(APPLE)
+    set(REXUI_PLATFORM_SOURCES
+        surface_mac.cpp
+    )
+elseif(ANDROID)
+    set(REXUI_PLATFORM_SOURCES)
+else()
+    set(REXUI_PLATFORM_SOURCES
+        surface_gnulinux.cpp
+    )
+endif()"""
+if old not in s:
+    raise SystemExit("Could not locate ReXGlue UI platform source selection")
+s = s.replace(old, new, 1)
+s = s.replace("if(UNIX AND NOT APPLE)\n    find_package(PkgConfig REQUIRED)", "if(UNIX AND NOT APPLE AND NOT ANDROID)\n    find_package(PkgConfig REQUIRED)", 1)
+p.write_text(s)
+PY
+
 # ReXGlue v0.10.0's SDL window backend treats Android as generic Linux and
 # unconditionally includes X11 headers. Android uses SDL's native Android
 # window surface, so omit the desktop Wayland/XCB surface code on this target.
