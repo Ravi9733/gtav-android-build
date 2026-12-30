@@ -12,6 +12,18 @@ if [ ! -f "$SDK/CMakeLists.txt" ]; then
   git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git "$SDK"
 fi
 git -C "$SDK" submodule update --init --recursive --depth 1
+# Android NDK libc++ does not yet expose C++20 clock_time_conversion/clock_cast.
+# ReXGlue already ships a compatible fallback for Apple; enable the same fallback on Android.
+python3 - "$SDK/include/rex/chrono/chrono.h" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+needle = "#ifdef __APPLE__"
+replacement = "#if defined(__APPLE__) || defined(__ANDROID__)"
+if needle not in s:
+    raise SystemExit("Expected libc++ chrono fallback guard was not found; refusing unsafe patch")
+p.write_text(s.replace(needle, replacement, 1))
+PY
 BUILD=$SDK/out/build/android-arm64
 PREFIX=$SDK/out/install/android-arm64
 JOBS=${JOBS:-4}
