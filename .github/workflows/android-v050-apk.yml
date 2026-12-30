@@ -44,6 +44,9 @@ jobs:
 
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default 'tools' package is obsolete and makes sdkmanager fail.
+          packages: platform-tools
       - name: Install Android packages
         run: |
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
