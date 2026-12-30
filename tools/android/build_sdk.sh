@@ -41,11 +41,11 @@ python3 - "$SDK/src/core/memory_posix.cpp" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-needle = '#include <rex/platform.h>\\n'
+needle = '#include <rex/platform.h>\n'
 if needle not in s:
     raise SystemExit("Could not find platform include in memory_posix.cpp")
 if '#include <rex/main_android.h>' not in s:
-    p.write_text(s.replace(needle, needle + '#if REX_PLATFORM_ANDROID\\n#include <rex/main_android.h>\\n#endif\\n', 1))
+    p.write_text(s.replace(needle, needle + '#if REX_PLATFORM_ANDROID\n#include <rex/main_android.h>\n#endif\n', 1))
 PY
 python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
 import pathlib, sys
