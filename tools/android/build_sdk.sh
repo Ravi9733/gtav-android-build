@@ -35,7 +35,18 @@ namespace rex {
 inline int GetAndroidApiLevel() { return android_get_device_api_level(); }
 }
 EOF
-# android_get_device_api_level is provided by libandroid.
+# android_get_device_api_level is provided by libandroid. memory_posix.cpp
+# uses this helper but, unlike threading_posix.cpp, does not include its declaration.
+python3 - "$SDK/src/core/memory_posix.cpp" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+needle = '#include <rex/platform.h>\\n'
+if needle not in s:
+    raise SystemExit("Could not find platform include in memory_posix.cpp")
+if '#include <rex/main_android.h>' not in s:
+    p.write_text(s.replace(needle, needle + '#if REX_PLATFORM_ANDROID\\n#include <rex/main_android.h>\\n#endif\\n', 1))
+PY
 python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
