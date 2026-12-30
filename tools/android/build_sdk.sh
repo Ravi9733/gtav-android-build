@@ -89,6 +89,76 @@ if "target_link_libraries(rexcore PRIVATE android)" not in s:
     p.write_text(s.replace(needle, replacement, 1))
 PY
 
+# ReXGlue declares Android content-URI support but v0.10.0 omits its implementation.
+# Bridge SAF content URIs through Android ContentResolver and detach the returned fd.
+cat > "$SDK/src/core/filesystem_android.cpp" <<'EOF'
+#include <rex/filesystem.h>
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#include <string>
+
+namespace rex::filesystem {
+bool IsAndroidContentUri(const std::string_view source) {
+  return source.starts_with("content://");
+}
+int OpenAndroidContentFileDescriptor(const std::string_view uri, const char* mode) {
+  auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+  if (!env || !activity || !IsAndroidContentUri(uri) || !mode) return -1;
+  int fd = -1;
+  jclass activity_cls = env->GetObjectClass(activity);
+  jmethodID resolver_mid = activity_cls ? env->GetMethodID(
+      activity_cls, "getContentResolver", "()Landroid/content/ContentResolver;") : nullptr;
+  jobject resolver = resolver_mid ? env->CallObjectMethod(activity, resolver_mid) : nullptr;
+  jclass uri_cls = env->FindClass("android/net/Uri");
+  jmethodID parse_mid = uri_cls ? env->GetStaticMethodID(
+      uri_cls, "parse", "(Ljava/lang/String;)Landroid/net/Uri;") : nullptr;
+  jstring uri_str = env->NewStringUTF(std::string(uri).c_str());
+  jobject parsed_uri = (parse_mid && uri_str) ? env->CallStaticObjectMethod(
+      uri_cls, parse_mid, uri_str) : nullptr;
+  jclass resolver_cls = resolver ? env->GetObjectClass(resolver) : nullptr;
+  jmethodID open_mid = resolver_cls ? env->GetMethodID(
+      resolver_cls, "openFileDescriptor",
+      "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;") : nullptr;
+  jstring java_mode = env->NewStringUTF(mode);
+  jobject pfd = (open_mid && parsed_uri && java_mode) ? env->CallObjectMethod(
+      resolver, open_mid, parsed_uri, java_mode) : nullptr;
+  jclass pfd_cls = pfd ? env->GetObjectClass(pfd) : nullptr;
+  jmethodID detach_mid = pfd_cls ? env->GetMethodID(pfd_cls, "detachFd", "()I") : nullptr;
+  if (detach_mid) fd = env->CallIntMethod(pfd, detach_mid);
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    fd = -1;
+  }
+  if (pfd_cls) env->DeleteLocalRef(pfd_cls);
+  if (pfd) env->DeleteLocalRef(pfd);
+  if (java_mode) env->DeleteLocalRef(java_mode);
+  if (resolver_cls) env->DeleteLocalRef(resolver_cls);
+  if (parsed_uri) env->DeleteLocalRef(parsed_uri);
+  if (uri_str) env->DeleteLocalRef(uri_str);
+  if (uri_cls) env->DeleteLocalRef(uri_cls);
+  if (resolver) env->DeleteLocalRef(resolver);
+  if (activity_cls) env->DeleteLocalRef(activity_cls);
+  env->DeleteLocalRef(activity);
+  return fd;
+}
+}  // namespace rex::filesystem
+EOF
+python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+anchor = "add_library(rex::core ALIAS rexcore)\\n"
+addition = """if(ANDROID)
+    target_sources(rexcore PRIVATE filesystem_android.cpp)
+endif()
+"""
+if "target_sources(rexcore PRIVATE filesystem_android.cpp)" not in s:
+    if anchor not in s: raise SystemExit("rexcore target anchor missing for Android filesystem source")
+    s = s.replace(anchor, anchor + addition, 1)
+p.write_text(s)
+PY
+
 # Bionic provides pthread and clock APIs through libc; Android NDK has no
 # separate -lpthread or -lrt libraries. Keep those flags for desktop Unix only.
 python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
