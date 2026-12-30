@@ -47,6 +47,36 @@ if needle not in s:
 if '#include <rex/main_android.h>' not in s:
     p.write_text(s.replace(needle, needle + '#if REX_PLATFORM_ANDROID\n#include <rex/main_android.h>\n#endif\n', 1))
 PY
+# Bionic NDK does not expose the robust pthread mutex APIs used by this
+# upstream Linux backend. Keep the standard std::mutex path on Android.
+python3 - "$SDK/src/core/threading_posix.cpp" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = """#if REX_PLATFORM_LINUX
+    // Use robust mutexes so waits can recover if owner thread terminates."""
+new = """#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID
+    // Use robust mutexes so waits can recover if owner thread terminates."""
+if old not in s:
+    raise SystemExit("Robust mutex constructor anchor missing")
+s = s.replace(old, new, 1)
+old = """#if REX_PLATFORM_LINUX
+    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());"""
+new = """#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID
+    auto native_mutex = static_cast<pthread_mutex_t*>(mutex_.native_handle());"""
+if old not in s:
+    raise SystemExit("Robust mutex Wait anchor missing")
+s = s.replace(old, new, 1)
+old = """#if REX_PLATFORM_LINUX
+        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());"""
+new = """#if REX_PLATFORM_LINUX && !REX_PLATFORM_ANDROID
+        auto native_mutex = static_cast<pthread_mutex_t*>(handles[i]->mutex_.native_handle());"""
+if old not in s:
+    raise SystemExit("Robust mutex WaitMultiple anchor missing")
+s = s.replace(old, new, 1)
+p.write_text(s)
+PY
+
 python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
