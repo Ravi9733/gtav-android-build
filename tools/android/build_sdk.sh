@@ -89,6 +89,19 @@ if "target_link_libraries(rexcore PRIVATE android)" not in s:
     p.write_text(s.replace(needle, replacement, 1))
 PY
 
+# Bionic provides pthread and clock APIs through libc; Android NDK has no
+# separate -lpthread or -lrt libraries. Keep those flags for desktop Unix only.
+python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = "elseif(UNIX)\n    target_link_libraries(rexcore PRIVATE pthread rt dl)\nendif()"
+new = "elseif(UNIX AND NOT ANDROID)\n    target_link_libraries(rexcore PRIVATE pthread rt dl)\nelseif(ANDROID)\n    target_link_libraries(rexcore PRIVATE dl)\nendif()"
+if old not in s:
+    raise SystemExit("Could not locate Unix rexcore link flags")
+p.write_text(s.replace(old, new, 1))
+PY
+
 # Bionic deliberately omits the deprecated ucontext API. ReXGlue's POSIX fiber backend
 # therefore cannot compile on Android; use the AArch64 AAPCS64 stack-switch backend.
 python3 - "$SDK/include/rex/thread/fiber.h" "$SDK/src/core/fiber_posix.cpp" <<'PY'
