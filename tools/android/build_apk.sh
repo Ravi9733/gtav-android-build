@@ -25,7 +25,7 @@ cd "$OUT"
 rm -rf classes stage && mkdir -p classes stage/lib/arm64-v8a
 
 javac --release 17 -nowarn -classpath "$JAR" -d classes \
-  $(find "$SDL_JAVA" "$APP/java" -name '*.java') 2>&1 | grep -v "^Note:" || true
+  $(find "$SDL_JAVA" "$APP/java" -name '*.java')
 "$BT/d8" --release --min-api 30 --lib "$JAR" --output stage $(find classes -name '*.class')
 
 MANIFEST=$APP/AndroidManifest.xml
