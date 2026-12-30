@@ -93,16 +93,6 @@ public class GameActivity extends SDLActivity {
         "--gtav_native_texture_budget_mb=384",
     };
 
-    /** Match the phone's landscape aspect ratio instead of cropping to 16:9. */
-    private java.util.List<String> widescreenArgs() {
-        android.graphics.Rect screen = getWindowManager().getMaximumWindowMetrics().getBounds();
-        float longSide = Math.max(screen.width(), screen.height());
-        float shortSide = Math.min(screen.width(), screen.height());
-        if (shortSide <= 0) return java.util.Collections.emptyList();
-        return java.util.Arrays.asList("--gtav_widescreen=true",
-            String.format(java.util.Locale.US, "--gtav_widescreen_aspect=%.4f", longSide / shortSide));
-    }
-
     @Override
     protected String[] getArguments() {
         File files = getExternalFilesDir(null);
@@ -126,8 +116,6 @@ public class GameActivity extends SDLActivity {
             for (String a : RELEASE_ARGS) args.add(a);
         }
         args.add("--gpu_plugin=xenos");
-        // Add before user args so files/args.txt can explicitly override widescreen.
-        args.addAll(widescreenArgs());
         args.add("--log_file=" + root + "/logs/gtav.log");
         args.add("--log_max_file_size_mb=256");
         args.add("--log_max_files=2");
