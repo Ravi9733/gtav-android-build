@@ -25,6 +25,29 @@ if needle not in s:
 p.write_text(s.replace(needle, replacement, 1))
 PY
 
+# ReXGlue v0.10.0 references the Android API-level helper through an application
+# header that is not part of the SDK release. Provide the small NDK-backed shim.
+mkdir -p "$SDK/include/rex"
+cat > "$SDK/include/rex/main_android.h" <<'EOF'
+#pragma once
+#include <android/api-level.h>
+namespace rex {
+inline int GetAndroidApiLevel() { return android_get_device_api_level(); }
+}
+EOF
+# android_get_device_api_level is provided by libandroid.
+python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+needle = "add_library(rex::core ALIAS rexcore)\n"
+replacement = needle + "\nif(ANDROID)\n    target_link_libraries(rexcore PRIVATE android)\nendif()\n"
+if needle not in s:
+    raise SystemExit("Could not locate rexcore CMake target anchor")
+if "target_link_libraries(rexcore PRIVATE android)" not in s:
+    p.write_text(s.replace(needle, replacement, 1))
+PY
+
 # Bionic deliberately omits the deprecated ucontext API. ReXGlue's POSIX fiber backend
 # therefore cannot compile on Android; use the AArch64 AAPCS64 stack-switch backend.
 python3 - "$SDK/include/rex/thread/fiber.h" "$SDK/src/core/fiber_posix.cpp" <<'PY'
