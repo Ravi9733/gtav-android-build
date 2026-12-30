@@ -238,6 +238,57 @@ s = s.replace("if(UNIX AND NOT APPLE)\n    find_package(PkgConfig REQUIRED)", "i
 p.write_text(s)
 PY
 
+# ReXGlue v0.10.0 references an Android Vulkan surface type but omits its
+# surface class and SDL Android-window extraction. Supply the small SDL3/NDK
+# implementation required by the existing vkCreateAndroidSurfaceKHR path.
+python3 - "$SDK/include/rex/ui/surface_android.h" "$SDK/src/ui/window_sdl.cpp" <<'PY'
+import pathlib, sys
+header = pathlib.Path(sys.argv[1])
+header.write_text(r'''#pragma once
+#include <android/native_window.h>
+#include <rex/ui/surface.h>
+namespace rex::ui {
+class AndroidNativeWindowSurface final : public Surface {
+ public:
+  explicit AndroidNativeWindowSurface(ANativeWindow* window) : window_(window) {}
+  ANativeWindow* window() const { return window_; }
+  TypeIndex GetType() const override { return kTypeIndex_AndroidNativeWindow; }
+ protected:
+  bool GetSizeImpl(uint32_t& width, uint32_t& height) const override {
+    if (!window_) { width = height = 0; return false; }
+    int w = ANativeWindow_getWidth(window_);
+    int h = ANativeWindow_getHeight(window_);
+    width = w > 0 ? static_cast<uint32_t>(w) : 0;
+    height = h > 0 ? static_cast<uint32_t>(h) : 0;
+    return width && height;
+  }
+ private:
+  ANativeWindow* window_;
+};
+}  // namespace rex::ui
+''')
+p = pathlib.Path(sys.argv[2])
+s = p.read_text()
+needle = '#include <rex/ui/surface_gnulinux.h>\n'
+if '#include <rex/ui/surface_android.h>' not in s:
+    s = s.replace(needle, '#include <rex/ui/surface_android.h>\n' + needle, 1)
+needle = '''#elif REX_PLATFORM_MAC
+  if (allowed_types & Surface::kTypeFlag_CAMetalLayer) {'''
+if needle not in s:
+    raise SystemExit("WindowSDL platform branch anchor missing")
+# Add Android-specific branch before Mac; Android must not fall through to desktop X11/Wayland.
+s = s.replace(needle, '''#elif REX_PLATFORM_ANDROID
+  if (allowed_types & Surface::kTypeFlag_AndroidNativeWindow) {
+    SDL_PropertiesID props = SDL_GetWindowProperties(sdl_window_);
+    auto* window = static_cast<ANativeWindow*>(
+        SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+    if (window) return std::make_unique<AndroidNativeWindowSurface>(window);
+  }
+#elif REX_PLATFORM_MAC
+  if (allowed_types & Surface::kTypeFlag_CAMetalLayer) {''', 1)
+p.write_text(s)
+PY
+
 # ReXGlue v0.10.0's SDL window backend treats Android as generic Linux and
 # unconditionally includes X11 headers. Android uses SDL's native Android
 # window surface, so omit the desktop Wayland/XCB surface code on this target.
