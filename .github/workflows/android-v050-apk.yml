@@ -49,9 +49,9 @@ jobs:
           packages: platform-tools
       - name: Install Android packages
         run: |
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
           echo "NDK_HOST_TAG=linux-x86_64" >> "$GITHUB_ENV"
 
       - name: Install CMake 3.31.6 for DXC
@@ -66,7 +66,7 @@ jobs:
           mkdir -p "$HOME/android-tools"
           cat > "$HOME/android-tools/env.sh" <<'ENV'
           export ANDROID_HOME="${ANDROID_SDK_ROOT}"
-          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT}/ndk/27.2.12479018"
+          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT}/ndk/30.0.16248370"
           export NDK_HOST_TAG=linux-x86_64
           export PATH="/usr/lib/llvm-20/bin:${ANDROID_SDK_ROOT}/platform-tools:${PATH}"
           ENV
