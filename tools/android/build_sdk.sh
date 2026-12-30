@@ -5,6 +5,13 @@ set -e
 source ~/android-tools/env.sh
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SDK=$ROOT/rexglue-sdk
+# GitHub Actions checkout does not include the SDK because this project stores it as a local sibling.
+# Fetch the exact SDK release expected by the v0.5.0 source, including its dependencies.
+if [ ! -f "$SDK/CMakeLists.txt" ]; then
+  rm -rf "$SDK"
+  git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git "$SDK"
+fi
+git -C "$SDK" submodule update --init --recursive --depth 1
 BUILD=$SDK/out/build/android-arm64
 PREFIX=$SDK/out/install/android-arm64
 JOBS=${JOBS:-4}
