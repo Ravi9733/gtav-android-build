@@ -148,7 +148,7 @@ python3 - "$SDK/src/core/CMakeLists.txt" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-anchor = "add_library(rex::core ALIAS rexcore)\\n"
+anchor = "add_library(rex::core ALIAS rexcore)\n"
 addition = """if(ANDROID)
     target_sources(rexcore PRIVATE filesystem_android.cpp)
 endif()
