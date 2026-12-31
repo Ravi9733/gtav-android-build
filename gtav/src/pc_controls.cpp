@@ -1,3 +1,10 @@
+#ifdef __ANDROID__
+// Android uses the native touch/controller input path. The PC keyboard/mouse context
+// API is not present in the pinned ReXGlue 0.10.0 SDK, so keep this optional PC-only hook
+// out of Android builds.
+#include "pc_controls.h"
+namespace gtav { void StartVehicleContextPoll() {} }
+#else
 // gtav - keyboard and mouse like GTA V on PC (issue #2).
 //
 // The SDK's keyboard/mouse driver (mnk_pc_layout) maps every PC key to the pad button of the same
@@ -681,3 +688,5 @@ void StartVehicleContextPoll() {
   }).detach();
 }
 }  // namespace gtav
+
+#endif  // __ANDROID__
