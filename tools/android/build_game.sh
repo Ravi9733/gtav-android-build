@@ -5,6 +5,24 @@ set -e
 source ~/android-tools/env.sh
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 BUILD=$ROOT/build/android
+PLUME=$ROOT/thirdparty/plume
+# Plume is an upstream pinned dependency, not a submodule in this fork.
+# The Android game CMake unconditionally adds thirdparty/plume, so prepare
+# the exact tested source revision and its recursive dependencies before configure.
+if [ ! -f "$PLUME/CMakeLists.txt" ] || ! git -C "$PLUME" rev-parse --verify HEAD >/dev/null 2>&1; then
+  rm -rf "$PLUME"
+  mkdir -p "$(dirname "$PLUME")"
+  git clone --no-checkout https://github.com/renderbag/plume.git "$PLUME"
+fi
+git -C "$PLUME" fetch --depth 1 origin 0ce184b
+git -C "$PLUME" checkout --detach FETCH_HEAD
+git -C "$PLUME" submodule update --init --recursive --depth 1
+if git -C "$PLUME" apply --check "$ROOT/plume-gtav.patch" >/dev/null 2>&1; then
+  git -C "$PLUME" apply "$ROOT/plume-gtav.patch"
+elif ! git -C "$PLUME" apply --reverse --check "$ROOT/plume-gtav.patch" >/dev/null 2>&1; then
+  echo "Plume source does not match plume-gtav.patch; refusing to build an unpatched renderer"
+  exit 1
+fi
 JOBS=${JOBS:-4}
 step=${1:-all}
 if [ "$step" = configure ] || [ "$step" = all ]; then
