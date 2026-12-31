@@ -10,6 +10,18 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 JOBS=${1:-4}
 W=$ROOT/build/android-xr
 XR=$ROOT/thirdparty/XenosRecomp
+
+# XenosRecomp is not a submodule in this fork; fetch its full source tree,
+# including nested dependencies, before configuring CMake.
+if [ ! -f "$XR/CMakeLists.txt" ] || [ ! -d "$XR/thirdparty" ] || [ ! -d "$XR/XenosRecomp" ]; then
+  rm -rf "$XR"
+  mkdir -p "$(dirname "$XR")"
+  git clone --depth 1 --recurse-submodules https://github.com/hedge-dev/XenosRecomp.git "$XR"
+  git -C "$XR" submodule update --init --recursive
+fi
+[ -f "$XR/CMakeLists.txt" ] || { echo "XenosRecomp source checkout is incomplete: $XR"; exit 1; }
+[ -f "$XR/thirdparty/CMakeLists.txt" ] || { echo "XenosRecomp thirdparty checkout is incomplete"; exit 1; }
+[ -f "$XR/XenosRecomp/CMakeLists.txt" ] || { echo "XenosRecomp app source checkout is incomplete"; exit 1; }
 DXC_LIB=$ROOT/build/android-dxc/out/libdxcompiler.so
 [ -f "$DXC_LIB" ] || { echo "no $DXC_LIB (tools/android/build_dxc.sh first)"; exit 1; }
 mkdir -p "$W/wrap"
