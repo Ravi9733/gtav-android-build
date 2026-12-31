@@ -1,3 +1,15 @@
+#ifdef __ANDROID__
+// The PC keyboard/mouse remapping UI depends on SDK pad_remap APIs that are not part of
+// the Android runtime build. Android uses the native touch/controller input path instead.
+#include "controls.h"
+namespace gtav::native::controls {
+void Load() {}
+void DrawWindow(bool*, float) {}
+bool Capturing() { return false; }
+void OnCaptureKey(const std::string&) {}
+void CancelCapture() {}
+}  // namespace gtav::native::controls
+#else
 // gtav - remappable controls (see controls.h).
 //
 // Keyboard/mouse: every action GTA V on PC lists in Settings > Keyboard/Mouse, with its PC default
@@ -421,3 +433,5 @@ void DrawWindow(bool* open, float scale) {
 }
 
 }  // namespace gtav::native::controls
+
+#endif  // __ANDROID__
