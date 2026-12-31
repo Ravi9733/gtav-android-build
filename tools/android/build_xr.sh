@@ -43,6 +43,7 @@ cmake -S "$W/wrap" -B "$W/android" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_FLAGS="-include cstdlib" \
   -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -Wl,-z,max-page-size=16384"
 nice cmake --build "$W/android" -j"$JOBS" --target XenosRecomp
 mkdir -p "$W/out"
