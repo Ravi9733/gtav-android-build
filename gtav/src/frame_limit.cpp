@@ -129,6 +129,7 @@ REX_HOOK_RAW(sub_827B5878) {
   gtav::linux_threads::Note(gtav::linux_threads::kMain);
   ApplyPowerThrottling();
   int32_t limit = REXCVAR_GET(gtav_fps_limit);
+#ifndef __ANDROID__
   if (REXCVAR_GET(gtav_vehicle_30fps)) {
     // The player's context comes from the game (pc_controls.cpp, also without keyboard/mouse).
     using C = rex::input::mnk::InputContext;
@@ -142,6 +143,7 @@ REX_HOOK_RAW(sub_827B5878) {
       default: break;
     }
   }
+#endif  // __ANDROID__
   if (limit == 30) {
     Store32(base, kFrameIntervalVblanks, 2);  // the 360's value (also after a switch from another limit)
     __imp__sub_827B5878(ctx, base);
