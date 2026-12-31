@@ -14,7 +14,7 @@ if [ ! -f "$PLUME/CMakeLists.txt" ] || ! git -C "$PLUME" rev-parse --verify HEAD
   mkdir -p "$(dirname "$PLUME")"
   git clone --no-checkout https://github.com/renderbag/plume.git "$PLUME"
 fi
-git -C "$PLUME" fetch --depth 1 origin 0ce184b
+git -C "$PLUME" fetch --depth 1 origin 0ce184b19270e49236afbb74052a6b267494b86b
 git -C "$PLUME" checkout --detach FETCH_HEAD
 git -C "$PLUME" submodule update --init --recursive --depth 1
 if git -C "$PLUME" apply --check "$ROOT/plume-gtav.patch" >/dev/null 2>&1; then
