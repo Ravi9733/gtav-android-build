@@ -156,7 +156,7 @@ endif()
 if "target_sources(rexcore PRIVATE filesystem_android.cpp)" not in s:
     if anchor not in s: raise SystemExit("rexcore target anchor missing for Android filesystem source")
     s = s.replace(anchor, anchor + addition, 1)
-if "target_include_directories(rexcore PRIVATE" not in s:
+if "REX_ANDROID_SDL3_INCLUDE" not in s:
     s = s.replace(anchor + addition, anchor + addition + """if(ANDROID)
     target_include_directories(rexcore PRIVATE "${CMAKE_SOURCE_DIR}/thirdparty/sdl3/include")
 endif()
