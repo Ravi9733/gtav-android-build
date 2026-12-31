@@ -12,6 +12,7 @@ if [ "$step" = configure ] || [ "$step" = all ]; then
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_shared \
     -DCMAKE_BUILD_TYPE=Release \
+    -DGTAV_GAME_DLL=ON \
     -DCMAKE_FIND_ROOT_PATH="$ROOT/rexglue-sdk/out/install/android-arm64" \
     -Drexglue_DIR="$ROOT/rexglue-sdk/out/install/android-arm64/lib/cmake/rexglue" \
     -DSDL3_DIR="$ROOT/rexglue-sdk/out/install/android-arm64/lib/cmake/SDL3" \
