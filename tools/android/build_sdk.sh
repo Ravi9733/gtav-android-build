@@ -64,43 +64,22 @@ if needle not in s:
 if '#include <rex/main_android.h>' not in s:
     p.write_text(s.replace(needle, needle + '#if REX_PLATFORM_ANDROID\n#include <rex/main_android.h>\n#endif\n', 1))
 PY
-# Android codegen may enter Runtime::Setup before the optional Android memory
-# initialization hook is called. Resolve ASharedMemory lazily and fall back to
-# memfd_create when Android refuses the shared-memory allocation (newer Android
-# releases can reject the legacy ashmem path).
+# Android codegen can enter Runtime::Setup before AndroidInitialize().
+# Make the shared-memory factory safe to call before that optional init hook.
 python3 - "$SDK/src/core/memory_posix.cpp" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-if '#include <sys/syscall.h>' not in s:
-    s = s.replace('#include <sys/mman.h>\n', '#include <sys/mman.h>\n#if REX_PLATFORM_ANDROID\n#include <sys/syscall.h>\n#include <linux/memfd.h>\n#endif\n', 1)
-old = '''#if REX_PLATFORM_ANDROID
-  // TODO(tomc): Check if memfd can be used instead on API 30+.
-  if (android_ASharedMemory_create_) {
-    int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
-    return sharedmem_fd >= 0 ? static_cast<FileMappingHandle>(sharedmem_fd)
-                             : kFileMappingHandleInvalid;
-  }
-
-  // Use /dev/ashmem on API versions below 26, which added ASharedMemory.
-  // /dev/ashmem was disabled on API 29 for apps targeting it.
-  // https://chromium.googlesource.com/chromium/src/+/master/third_party/ashmem/ashmem-dev.c
-  int ashmem_fd = open("/" ASHMEM_NAME_DEF, O_RDWR);
-  if (ashmem_fd < 0) {
-    return kFileMappingHandleInvalid;
-  }
-  char ashmem_name[ASHMEM_NAME_LEN];
-  strlcpy(ashmem_name, path.c_str(), rex::countof(ashmem_name));
-  if (ioctl(ashmem_fd, ASHMEM_SET_NAME, ashmem_name) < 0 ||
-      ioctl(ashmem_fd, ASHMEM_SET_SIZE, length) < 0) {
-    close(ashmem_fd);
-    return kFileMappingHandleInvalid;
-  }
-  return static_cast<FileMappingHandle>(ashmem_fd);
-#else'''
-new = '''#if REX_PLATFORM_ANDROID
-  // Do not depend on AndroidInitialize() having run before Runtime::Setup().
-  // Codegen starts the runtime directly, so initialize the API on first use.
+signature = "FileMappingHandle CreateFileMappingHandle("
+fn = s.find(signature)
+if fn < 0:
+    raise SystemExit("CreateFileMappingHandle definition not found")
+branch_start = s.find("#if REX_PLATFORM_ANDROID", fn)
+branch_end = s.find("#else", branch_start)
+if branch_start < 0 or branch_end < 0:
+    raise SystemExit("Android/POSIX mapping branch boundaries not found")
+android = """#if REX_PLATFORM_ANDROID
+  // Resolve the API lazily: codegen may reach this before AndroidInitialize().
   if (!android_ASharedMemory_create_) {
     if (!libandroid_) libandroid_ = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
     if (libandroid_) {
@@ -109,22 +88,10 @@ new = '''#if REX_PLATFORM_ANDROID
     }
   }
   if (android_ASharedMemory_create_) {
-    int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
-    if (sharedmem_fd >= 0) return static_cast<FileMappingHandle>(sharedmem_fd);
+    int fd = android_ASharedMemory_create_(path.c_str(), length);
+    if (fd >= 0) return static_cast<FileMappingHandle>(fd);
   }
-
-  // ASharedMemory may be unavailable or reject a large reservation. memfd is
-  // a kernel-backed shared file descriptor and supports the same mmap views.
-#if defined(SYS_memfd_create)
-  int memfd = static_cast<int>(syscall(SYS_memfd_create, path.c_str(), MFD_CLOEXEC));
-  if (memfd >= 0) {
-    if (ftruncate(memfd, static_cast<off_t>(length)) == 0)
-      return static_cast<FileMappingHandle>(memfd);
-    close(memfd);
-  }
-#endif
-
-  // Last-resort compatibility path for older Android releases.
+  // Compatibility fallback for older Android versions.
   int ashmem_fd = open("/" ASHMEM_NAME_DEF, O_RDWR);
   if (ashmem_fd < 0) return kFileMappingHandleInvalid;
   char ashmem_name[ASHMEM_NAME_LEN];
@@ -135,18 +102,8 @@ new = '''#if REX_PLATFORM_ANDROID
     return kFileMappingHandleInvalid;
   }
   return static_cast<FileMappingHandle>(ashmem_fd);
-#else'''
-if old in s:
-    s = s.replace(old, new, 1)
-else:
-    # Upstream whitespace/comments vary between SDK snapshots. Replace only
-    # the Android branch inside CreateFileMappingHandle, retaining POSIX code.
-    import re
-    fn = s.index('CreateFileMappingHandle(')
-    branch_start = s.index('#if REX_PLATFORM_ANDROID', fn)
-    branch_end = s.index('#else', branch_start)
-    android_body = new.split('#if REX_PLATFORM_ANDROID', 1)[1].rsplit('#else', 1)[0]
-    s = s[:branch_start] + '#if REX_PLATFORM_ANDROID' + android_body + s[branch_end:]
+"""
+s = s[:branch_start] + android + s[branch_end:]
 p.write_text(s)
 PY
 
