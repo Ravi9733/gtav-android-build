@@ -1075,21 +1075,41 @@ class Installer {
   bool CheckGenerated() {
     ui_.Stage(L"Checking the generated code...");
     fs::path gen = BuildDir() / L"generated" / L"default";
-    size_t n = 0, bad = 0;
+    size_t n = 0, bad = 0, missing = 0, size_only = 0;
     std::wstring first_bad;
+    std::ostringstream detail;
     for (auto& [name, exp] : expected_.gen) {
       std::string sha;
       uint64_t size = 0;
-      if (!HashFile(gen / Widen(name), &sha, &size) || sha != exp.sha256) {
+      const bool readable = HashFile(gen / Widen(name), &sha, &size);
+      if (!readable || sha != exp.sha256) {
         if (!bad++) first_bad = Widen(name);
+        if (!readable) {
+          ++missing;
+          if (missing <= 20) detail << "MISSING " << name << "\\n";
+        } else {
+          if (size == exp.size) {
+            if (size_only < 20) detail << "HASH " << name << " size=" << size
+                                      << " expected_sha256=" << exp.sha256
+                                      << " actual_sha256=" << sha << "\\n";
+          } else if (size_only < 20) {
+            detail << "SIZE " << name << " expected=" << exp.size << " actual=" << size
+                   << " expected_sha256=" << exp.sha256 << " actual_sha256=" << sha << "\\n";
+          }
+          if (size != exp.size) ++size_only;
+        }
       }
       if (++n % 50 == 0)
         ui_.Progress(kCodegenEnd + (kCheckEnd - kCodegenEnd) * double(n) / expected_.gen.size());
     }
-    if (bad)
+    if (bad) {
+      Log(L"Generated verification diagnostics (first 20 mismatches):");
+      std::istringstream lines(detail.str());
+      for (std::string line; std::getline(lines, line);) Log(Widen(line));
       return SetError(Num(bad) + L" generated file(s) differ from the reference build (first: " +
-                      first_bad + L"). The codegen tool or your files differ from what this "
-                      L"release was made with.");
+                      first_bad + L", missing: " + Num(missing) + L", size differences: " +
+                      Num(size_only) + L"). Full mismatch details: data/logs/build.log.");
+    }
     Log(L"Generated code matches the reference build (" + Num(n) + L" files).");
     return true;
   }
