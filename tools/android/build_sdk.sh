@@ -64,6 +64,84 @@ if needle not in s:
 if '#include <rex/main_android.h>' not in s:
     p.write_text(s.replace(needle, needle + '#if REX_PLATFORM_ANDROID\n#include <rex/main_android.h>\n#endif\n', 1))
 PY
+# Android codegen may enter Runtime::Setup before the optional Android memory
+# initialization hook is called. Resolve ASharedMemory lazily and fall back to
+# memfd_create when Android refuses the shared-memory allocation (newer Android
+# releases can reject the legacy ashmem path).
+python3 - "$SDK/src/core/memory_posix.cpp" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+if '#include <sys/syscall.h>' not in s:
+    s = s.replace('#include <sys/mman.h>\n', '#include <sys/mman.h>\n#if REX_PLATFORM_ANDROID\n#include <sys/syscall.h>\n#include <linux/memfd.h>\n#endif\n', 1)
+old = '''#if REX_PLATFORM_ANDROID
+  // TODO(tomc): Check if memfd can be used instead on API 30+.
+  if (android_ASharedMemory_create_) {
+    int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
+    return sharedmem_fd >= 0 ? static_cast<FileMappingHandle>(sharedmem_fd)
+                             : kFileMappingHandleInvalid;
+  }
+
+  // Use /dev/ashmem on API versions below 26, which added ASharedMemory.
+  // /dev/ashmem was disabled on API 29 for apps targeting it.
+  // https://chromium.googlesource.com/chromium/src/+/master/third_party/ashmem/ashmem-dev.c
+  int ashmem_fd = open("/" ASHMEM_NAME_DEF, O_RDWR);
+  if (ashmem_fd < 0) {
+    return kFileMappingHandleInvalid;
+  }
+  char ashmem_name[ASHMEM_NAME_LEN];
+  strlcpy(ashmem_name, path.c_str(), rex::countof(ashmem_name));
+  if (ioctl(ashmem_fd, ASHMEM_SET_NAME, ashmem_name) < 0 ||
+      ioctl(ashmem_fd, ASHMEM_SET_SIZE, length) < 0) {
+    close(ashmem_fd);
+    return kFileMappingHandleInvalid;
+  }
+  return static_cast<FileMappingHandle>(ashmem_fd);
+#else'''
+new = '''#if REX_PLATFORM_ANDROID
+  // Do not depend on AndroidInitialize() having run before Runtime::Setup().
+  // Codegen starts the runtime directly, so initialize the API on first use.
+  if (!android_ASharedMemory_create_) {
+    if (!libandroid_) libandroid_ = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+    if (libandroid_) {
+      android_ASharedMemory_create_ = reinterpret_cast<decltype(android_ASharedMemory_create_)>(
+          dlsym(libandroid_, "ASharedMemory_create"));
+    }
+  }
+  if (android_ASharedMemory_create_) {
+    int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
+    if (sharedmem_fd >= 0) return static_cast<FileMappingHandle>(sharedmem_fd);
+  }
+
+  // ASharedMemory may be unavailable or reject a large reservation. memfd is
+  // a kernel-backed shared file descriptor and supports the same mmap views.
+#if defined(SYS_memfd_create)
+  int memfd = static_cast<int>(syscall(SYS_memfd_create, path.c_str(), MFD_CLOEXEC));
+  if (memfd >= 0) {
+    if (ftruncate(memfd, static_cast<off_t>(length)) == 0)
+      return static_cast<FileMappingHandle>(memfd);
+    close(memfd);
+  }
+#endif
+
+  // Last-resort compatibility path for older Android releases.
+  int ashmem_fd = open("/" ASHMEM_NAME_DEF, O_RDWR);
+  if (ashmem_fd < 0) return kFileMappingHandleInvalid;
+  char ashmem_name[ASHMEM_NAME_LEN];
+  strlcpy(ashmem_name, path.c_str(), rex::countof(ashmem_name));
+  if (ioctl(ashmem_fd, ASHMEM_SET_NAME, ashmem_name) < 0 ||
+      ioctl(ashmem_fd, ASHMEM_SET_SIZE, length) < 0) {
+    close(ashmem_fd);
+    return kFileMappingHandleInvalid;
+  }
+  return static_cast<FileMappingHandle>(ashmem_fd);
+#else'''
+if old not in s:
+    raise SystemExit('Android CreateFileMappingHandle block not found; refusing unsafe memory patch')
+s = s.replace(old, new, 1)
+p.write_text(s)
+PY
+
 # Bionic NDK does not expose the robust pthread mutex APIs used by this
 # upstream Linux backend. Keep the standard std::mutex path on Android.
 python3 - "$SDK/src/core/threading_posix.cpp" <<'PY'
