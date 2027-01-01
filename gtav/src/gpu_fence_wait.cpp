@@ -17,8 +17,14 @@
 
 #include "wait_profile.h"
 
-// SDK (librexgpu): wakes the command processor from its idle sleep.
+// The wake entry point is exported by the separately loaded librexgpu plugin.
+// Desktop builds link/import it directly. Android loads the GPU plugin dynamically,
+// so a direct undefined reference prevents libgtav_game.so from loading before the
+// plugin is available. Android keeps the waiter accounting; it simply omits this
+// optional <=1 ms idle-sleep expedite.
+#if !defined(__ANDROID__)
 extern "C" void rex_skip_rendering_wake();
+#endif
 
 namespace {
 std::atomic<int> g_gpu_waiters{0};
@@ -50,7 +56,9 @@ struct {
 REX_EXTERN(__imp__sub_8380CEF8);
 REX_HOOK_RAW(sub_8380CEF8) {
   g_gpu_waiters.fetch_add(1, std::memory_order_acq_rel);
+#if !defined(__ANDROID__)
   rex_skip_rendering_wake();  // it may be sleeping up to 1 ms before it lets kicks through
+#endif
   const bool stats = REXCVAR_GET(gtav_wait_profile);
   uint32_t device = ctx.r3.u32, fence = ctx.r4.u32;
   auto start = std::chrono::steady_clock::now();
