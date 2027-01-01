@@ -25,6 +25,23 @@ if needle not in s:
 p.write_text(s.replace(needle, replacement, 1))
 PY
 
+# ReXGlue v0.10.0's SDL entry source calls GetWindowedAppCreator(), while
+# windowed_app.h switches Android to the multi-app registry and removes that API.
+# This single-game Android APK uses the normal one-app creator contract, so keep
+# the creator declaration/REX_DEFINE_APP implementation consistent with the entry source.
+python3 - "$SDK/include/rex/ui/windowed_app.h" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = """#if REX_PLATFORM_ANDROID
+// Multiple apps in a single library instead of separate executables.
+#define XE_UI_WINDOWED_APPS_IN_LIBRARY 1
+#endif"""
+if old not in s:
+    raise SystemExit("Expected Android multi-app creator switch missing; refusing unsafe patch")
+p.write_text(s.replace(old, "", 1))
+PY
+
 # ReXGlue v0.10.0 references the Android API-level helper through an application
 # header that is not part of the SDK release. Provide the small NDK-backed shim.
 mkdir -p "$SDK/include/rex"
