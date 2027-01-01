@@ -136,9 +136,17 @@ new = '''#if REX_PLATFORM_ANDROID
   }
   return static_cast<FileMappingHandle>(ashmem_fd);
 #else'''
-if old not in s:
-    raise SystemExit('Android CreateFileMappingHandle block not found; refusing unsafe memory patch')
-s = s.replace(old, new, 1)
+if old in s:
+    s = s.replace(old, new, 1)
+else:
+    # Upstream whitespace/comments vary between SDK snapshots. Replace only
+    # the Android branch inside CreateFileMappingHandle, retaining POSIX code.
+    import re
+    fn = s.index('CreateFileMappingHandle(')
+    branch_start = s.index('#if REX_PLATFORM_ANDROID', fn)
+    branch_end = s.index('#else', branch_start)
+    android_body = new.split('#if REX_PLATFORM_ANDROID', 1)[1].rsplit('#else', 1)[0]
+    s = s[:branch_start] + '#if REX_PLATFORM_ANDROID' + android_body + s[branch_end:]
 p.write_text(s)
 PY
 
