@@ -4,7 +4,15 @@
 set -e
 source ~/android-tools/env.sh
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-BUILD=$ROOT/build/android
+# Keep the release/game-DLL build separate from the regular shell build.
+# build_apk.sh RELEASE=1 packages libmain.so/libgtav_fast.so and reads the
+# generated interface from build/android-dll, so the producer must use that
+# exact directory whenever GAME_DLL=1.
+if [ "${GAME_DLL:-0}" = 1 ]; then
+  BUILD=$ROOT/build/android-dll
+else
+  BUILD=$ROOT/build/android
+fi
 PLUME=$ROOT/thirdparty/plume
 # Plume is an upstream pinned dependency, not a submodule in this fork.
 # The Android game CMake unconditionally adds thirdparty/plume, so prepare
