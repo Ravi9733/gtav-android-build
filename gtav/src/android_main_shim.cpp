@@ -36,11 +36,12 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char* a
          path + ":\n" + (err ? err : "dlopen failed"));
     return 1;
   }
+  // REX_DEFINE_APP exports the native C entry point as main from libgtav_fast.so.
   // dlsym on the handle searches its dependency tree: libgtav_game.so, then libgtav_fast.so.
   using MainFn = int (*)(int, char**);
-  auto real_main = reinterpret_cast<MainFn>(dlsym(game, "SDL_main"));
+  auto real_main = reinterpret_cast<MainFn>(dlsym(game, "main"));
   if (!real_main) {
-    Fail("libgtav_fast.so has no SDL_main");
+    Fail("libgtav_fast.so has no main entry point");
     return 1;
   }
   return real_main(argc, argv);
