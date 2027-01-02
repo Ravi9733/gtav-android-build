@@ -12,37 +12,31 @@ if [ ! -f "$SDK/CMakeLists.txt" ]; then
   git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git "$SDK"
 fi
 git -C "$SDK" submodule update --init --recursive --depth 1
-# Android apps do not have an executable beside /system/bin: native libraries live
-# in ApplicationInfo.nativeLibraryDir and are resolved by Bionic's app linker namespace.
-# Load the packaged GPU plugin by soname instead of GetExecutableFolder() (/system/bin).
+# Android apps do not have an executable beside /system/bin: load the GPU
+# plugin by soname so Bionic resolves it from the app's native library directory.
 python3 - "$SDK/src/system/gpu_plugin_loader.cpp" <<'PY'
-import pathlib, sys
+import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-old = """ auto path = rex::filesystem::GetExecutableFolder() / PluginFileName(name);
- if (!std::filesystem::exists(path)) {"""
-new = """#if REX_PLATFORM_ANDROID
- auto path = std::filesystem::path(PluginFileName(name));
+if 'REX_PLATFORM_ANDROID' in s and 'PluginFileName(name)' in s:
+    # The SDK source can change whitespace between patch revisions. Verify that
+    # the Android-specific branch already exists before treating it as patched.
+    if re.search(r'#if\\s+REX_PLATFORM_ANDROID[\\s\\S]{0,250}PluginFileName\\(name\\)', s):
+        raise SystemExit(0)
+pattern = r'auto\\s+path\\s*=\\s*rex::filesystem::GetExecutableFolder\\(\\)\\s*/\\s*PluginFileName\\(name\\)\\s*;'
+replacement = '''#if REX_PLATFORM_ANDROID
+  // dlopen resolves this soname in the application's native-library namespace.
+  auto path = std::filesystem::path(PluginFileName(name));
 #else
- auto path = rex::filesystem::GetExecutableFolder() / PluginFileName(name);
-#endif
-#if !REX_PLATFORM_ANDROID
- if (!std::filesystem::exists(path)) {"""
-if old not in s:
-    raise SystemExit("GPU plugin path anchor missing; refusing unsafe Android loader patch")
-s = s.replace(old, new, 1)
-old = """  return nullptr;
- }
-
- platform::DynamicLibrary library;"""
-new = """  return nullptr;
- }
-#endif
-
- platform::DynamicLibrary library;"""
-if old not in s:
-    raise SystemExit("GPU plugin existence-check boundary missing")
-s = s.replace(old, new, 1)
+  auto path = rex::filesystem::GetExecutableFolder() / PluginFileName(name);
+#endif'''
+s, count = re.subn(pattern, replacement, s, count=1)
+if count != 1:
+    raise SystemExit("GPU plugin loader path expression not found exactly once")
+pattern = r'\\s*if\\s*\\(!std::filesystem::exists\\(path\\)\\)\\s*\\{[\\s\\S]*?\\n\\s*\\}'
+s, count = re.subn(pattern, lambda m: '\\n#if !REX_PLATFORM_ANDROID' + m.group(0) + '\\n#endif', s, count=1)
+if count != 1:
+    raise SystemExit("GPU plugin existence-check block not found exactly once")
 p.write_text(s)
 PY
 
