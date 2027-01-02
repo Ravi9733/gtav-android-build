@@ -21,9 +21,9 @@ s = p.read_text()
 if 'REX_PLATFORM_ANDROID' in s and 'PluginFileName(name)' in s:
     # The SDK source can change whitespace between patch revisions. Verify that
     # the Android-specific branch already exists before treating it as patched.
-    if re.search(r'#if\\s+REX_PLATFORM_ANDROID[\\s\\S]{0,250}PluginFileName\\(name\\)', s):
+    if re.search(r'#if\s+REX_PLATFORM_ANDROID[\s\S]{0,250}PluginFileName\(name\)', s):
         raise SystemExit(0)
-pattern = r'auto\\s+path\\s*=\\s*rex::filesystem::GetExecutableFolder\\(\\)\\s*/\\s*PluginFileName\\(name\\)\\s*;'
+pattern = r'auto\s+path\s*=\s*rex::filesystem::GetExecutableFolder\(\)\s*/\s*PluginFileName\(name\)\s*;'
 replacement = '''#if REX_PLATFORM_ANDROID
   // dlopen resolves this soname in the application's native-library namespace.
   auto path = std::filesystem::path(PluginFileName(name));
@@ -33,8 +33,8 @@ replacement = '''#if REX_PLATFORM_ANDROID
 s, count = re.subn(pattern, replacement, s, count=1)
 if count != 1:
     raise SystemExit("GPU plugin loader path expression not found exactly once")
-pattern = r'\\s*if\\s*\\(!std::filesystem::exists\\(path\\)\\)\\s*\\{[\\s\\S]*?\\n\\s*\\}'
-s, count = re.subn(pattern, lambda m: '\\n#if !REX_PLATFORM_ANDROID' + m.group(0) + '\\n#endif', s, count=1)
+pattern = r'\s*if\s*\(!std::filesystem::exists\(path\)\)\s*\{[\s\S]*?\n\s*\}'
+s, count = re.subn(pattern, lambda m: '\n#if !REX_PLATFORM_ANDROID' + m.group(0) + '\n#endif', s, count=1)
 if count != 1:
     raise SystemExit("GPU plugin existence-check block not found exactly once")
 p.write_text(s)
