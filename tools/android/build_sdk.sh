@@ -12,6 +12,56 @@ if [ ! -f "$SDK/CMakeLists.txt" ]; then
   git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git "$SDK"
 fi
 git -C "$SDK" submodule update --init --recursive --depth 1
+
+# Log the exact guest file and offset when the title's file read fails. The generic
+# dirty-disc dialog hides this information; keep these diagnostics in Android logs.
+python3 - "$SDK/src/kernel/xboxkrnl/xboxkrnl_io.cpp" "$SDK/src/xam/xam_file.cpp" <<'PY'
+import pathlib, sys
+krnl = pathlib.Path(sys.argv[1])
+s = krnl.read_text()
+needle = """    result = file->Read(kernel::GetCurrent(), buffer.GetGuestAddress(), buffer_length,
+                        byte_offset_ptr ? static_cast<u64>(*byte_offset_ptr) : -1, &bytes_read,
+                        apc_context.GetGuestAddress());
+    pending = CompletesPending(*file, result);
+"""
+replacement = """    result = file->Read(kernel::GetCurrent(), buffer.GetGuestAddress(), buffer_length,
+                        byte_offset_ptr ? static_cast<u64>(*byte_offset_ptr) : -1, &bytes_read,
+                        apc_context.GetGuestAddress());
+    if (IsErrorStatus(result)) {
+      REXKRNL_ERROR("NtReadFile FAILED path='{}' offset={} length={} bytes={} status={:#x}",
+                    file->GetAbsolutePath(),
+                    byte_offset_ptr ? static_cast<u64>(*byte_offset_ptr) : file->GetPosition(),
+                    static_cast<u32>(buffer_length), bytes_read, result);
+    }
+    pending = CompletesPending(*file, result);
+"""
+if needle not in s:
+    raise SystemExit("NtReadFile diagnostic anchor missing; refusing unsafe patch")
+if 'NtReadFile FAILED path=' not in s:
+    krnl.write_text(s.replace(needle, replacement, 1))
+
+xam = pathlib.Path(sys.argv[2])
+s = xam.read_text()
+needle = """  X_STATUS status =
+      file->Read(lpBuffer.GetGuestAddress(), nNumberOfBytesToRead, offset, &bytes_read, 0);
+
+  if (lpOverlapped) {
+"""
+replacement = """  X_STATUS status =
+      file->Read(lpBuffer.GetGuestAddress(), nNumberOfBytesToRead, offset, &bytes_read, 0);
+  if (kernel::XFAILED(status)) {
+    REXXAM_ERROR("ReadFile FAILED path='{}' offset={} length={} bytes={} status={:#x}",
+                 file->GetAbsolutePath(), offset == static_cast<u64>(-1) ? 0 : offset,
+                 static_cast<u32>(nNumberOfBytesToRead), bytes_read, status);
+  }
+
+  if (lpOverlapped) {
+"""
+if needle not in s:
+    raise SystemExit("XAM ReadFile diagnostic anchor missing; refusing unsafe patch")
+if 'ReadFile FAILED path=' not in s:
+    xam.write_text(s.replace(needle, replacement, 1))
+PY
 # Android apps do not have an executable beside /system/bin: load the GPU
 # plugin by soname so Bionic resolves it from the app's native library directory.
 python3 - "$SDK/src/system/gpu_plugin_loader.cpp" <<'PY'
