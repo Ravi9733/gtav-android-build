@@ -12,6 +12,40 @@ if [ ! -f "$SDK/CMakeLists.txt" ]; then
   git clone --depth 1 --branch v0.10.0 https://github.com/rexglue/rexglue-sdk.git "$SDK"
 fi
 git -C "$SDK" submodule update --init --recursive --depth 1
+# Android apps do not have an executable beside /system/bin: native libraries live
+# in ApplicationInfo.nativeLibraryDir and are resolved by Bionic's app linker namespace.
+# Load the packaged GPU plugin by soname instead of GetExecutableFolder() (/system/bin).
+python3 - "$SDK/src/system/gpu_plugin_loader.cpp" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = """ auto path = rex::filesystem::GetExecutableFolder() / PluginFileName(name);
+ if (!std::filesystem::exists(path)) {"""
+new = """#if REX_PLATFORM_ANDROID
+ auto path = std::filesystem::path(PluginFileName(name));
+#else
+ auto path = rex::filesystem::GetExecutableFolder() / PluginFileName(name);
+#endif
+#if !REX_PLATFORM_ANDROID
+ if (!std::filesystem::exists(path)) {"""
+if old not in s:
+    raise SystemExit("GPU plugin path anchor missing; refusing unsafe Android loader patch")
+s = s.replace(old, new, 1)
+old = """  return nullptr;
+ }
+
+ platform::DynamicLibrary library;"""
+new = """  return nullptr;
+ }
+#endif
+
+ platform::DynamicLibrary library;"""
+if old not in s:
+    raise SystemExit("GPU plugin existence-check boundary missing")
+s = s.replace(old, new, 1)
+p.write_text(s)
+PY
+
 # Android NDK libc++ does not yet expose C++20 clock_time_conversion/clock_cast.
 # ReXGlue already ships a compatible fallback for Apple; enable the same fallback on Android.
 python3 - "$SDK/include/rex/chrono/chrono.h" <<'PY'
