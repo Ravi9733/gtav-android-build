@@ -1,4 +1,4 @@
-name: Android APK v0.5.0 (TU27)
+name: Android APK v0.5.0 (TU27) - file IO diagnostics
 
 on:
   push:
