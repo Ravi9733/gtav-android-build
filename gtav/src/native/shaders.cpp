@@ -31,11 +31,14 @@
 REXCVAR_DEFINE_STRING(gtav_native_shader_dump, "", "GTAV",
                       "Directory to dump every Xenos shader container the game creates");
 
-// SDK (librexgpu): float constant registers a shader's ucode can read (256 if indexed).
+#if !defined(__ANDROID__)
+// These optional shader-analysis helpers are exported by the dynamically loaded librexgpu
+// plugin. Desktop builds link/import them; Android's game library is loaded before that plugin
+// is guaranteed to be available, so it must not carry direct undefined references to them.
 extern "C" bool rex_shader_float_constant_bitmap(bool pixel, const uint32_t* ucode_dwords, uint32_t dword_count,
                                                  uint64_t out[4]);
-// SDK (librexgpu): the texture fetch constants (0-31) the ucode samples.
 extern "C" uint32_t rex_shader_texture_fetch_mask(bool pixel, const uint32_t* ucode_dwords, uint32_t dword_count);
+#endif
 
 namespace gtav::native {
 namespace {
@@ -43,24 +46,27 @@ namespace {
 uint32_t be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 
 std::mutex g_mutex;
-std::unordered_map<uint32_t, uint64_t> g_object_hash;  // guest shader object -> container hash
-std::unordered_map<uint32_t, uint64_t> g_object_ucode_hash;  // -> microcode hash (Xenia's key)
-std::unordered_map<uint32_t, const ConstantUse*> g_object_consts;  // -> float constant registers it reads
-// Interned by microcode hash and never freed: lookups hand out plain pointers.
+std::unordered_map<uint32_t, uint64_t> g_object_hash;
+std::unordered_map<uint32_t, uint64_t> g_object_ucode_hash;
+std::unordered_map<uint32_t, const ConstantUse*> g_object_consts;
 std::unordered_map<uint64_t, std::unique_ptr<ConstantUse>> g_constant_uses;
 const ConstantUse g_all_constants;
 
 const ConstantUse* MakeConstantUse(bool pixel, const uint8_t* ucode, uint32_t size, uint64_t ucode_hash) {
   auto& slot = g_constant_uses[ucode_hash ^ (pixel ? 1 : 0)];
   if (slot) return slot.get();
-  uint64_t bits[4];
+
+  // Safe Android fallback: retain the default all-register/all-texture mask. This avoids
+  // depending on optional symbols in librexgpu during libgtav_game.so dlopen. It may copy
+  // more constants per draw, but preserves shader inputs and correctness.
   auto use = std::make_unique<ConstantUse>();
+#if !defined(__ANDROID__)
+  uint64_t bits[4];
   if (size >= 4 && rex_shader_float_constant_bitmap(pixel, reinterpret_cast<const uint32_t*>(ucode), size / 4, bits)) {
     use->runs.clear();
     use->count = 0;
     for (uint32_t r = 0; r < 256; r++) {
       if (!((bits[r >> 6] >> (r & 63)) & 1)) continue;
-      // Gaps of up to 2 registers are copied too: fewer, longer copies.
       if (!use->runs.empty() && r - (use->runs.back().first + use->runs.back().count) <= 2)
         use->runs.back().count = uint16_t(r + 1 - use->runs.back().first);
       else
@@ -70,16 +76,14 @@ const ConstantUse* MakeConstantUse(bool pixel, const uint8_t* ucode, uint32_t si
   }
   if (size >= 4)
     use->texture_mask = rex_shader_texture_fetch_mask(pixel, reinterpret_cast<const uint32_t*>(ucode), size / 4);
+#endif
   slot = std::move(use);
   return slot.get();
 }
-std::unordered_map<uint64_t, uint64_t> g_ucode_container;  // microcode hash -> container hash
+std::unordered_map<uint64_t, uint64_t> g_ucode_container;
 std::atomic<uint32_t> g_created{0}, g_dumped{0};
-// Bumped by every create: invalidates the per-thread lookup caches below.
 std::atomic<uint32_t> g_generation{1};
 
-// Draws look up the same few shader objects thousands of times a frame; a mutex + map lookup
-// per call (three per draw) showed up in the game thread's profile.
 struct CachedLookup {
   uint32_t object = 0, generation = 0;
   uint64_t hash = 0, ucode_hash = 0;
@@ -105,8 +109,6 @@ void OnCreate(const uint8_t* base, uint32_t container, uint32_t object, bool pix
   uint32_t flags = be32(c), size = be32(c + 4) + be32(c + 8);
   if ((flags & 0xFFFFFF00) != 0x102A1100 || size > (16u << 20)) return;
   uint64_t hash = XXH3_64bits(c, size);
-  // Xenia keys shaders by XXH3 of the raw (big-endian) microcode: the container's physical part,
-  // located by the shader header (physical offset, size) at container + shaderOffset.
   uint32_t header = be32(c + 0x18);
   uint32_t ucode_offset = be32(c + 4) + be32(c + header), ucode_size = be32(c + header + 4);
   uint64_t ucode_hash = ucode_offset + ucode_size <= size ? XXH3_64bits(c + ucode_offset, ucode_size) : 0;
@@ -123,7 +125,6 @@ void OnCreate(const uint8_t* base, uint32_t container, uint32_t object, bool pix
   OnShaderCreated(c, size, hash, pixel);
   uint32_t created = g_created.fetch_add(1, std::memory_order_relaxed);
   if (created < 4) {
-    // Layout discovery: which object field points at the (physical) microcode copy?
     const uint8_t* phys = c + be32(c + 4);
     auto* mem = REX_KERNEL_MEMORY();
     const uint8_t* obj = mem->TranslateVirtual(object);
@@ -155,9 +156,7 @@ void OnCreate(const uint8_t* base, uint32_t container, uint32_t object, bool pix
 }  // namespace
 
 uint64_t ShaderHash(uint32_t guest_object) { return Lookup(guest_object).hash; }
-
 uint64_t ShaderUcodeHash(uint32_t guest_object) { return Lookup(guest_object).ucode_hash; }
-
 const ConstantUse& ShaderConstants(uint32_t guest_object) { return *Lookup(guest_object).consts; }
 
 uint64_t ContainerForUcode(uint64_t ucode_hash) {
@@ -168,8 +167,6 @@ uint64_t ContainerForUcode(uint64_t ucode_hash) {
 
 }  // namespace gtav::native
 
-// Shader create functions (which one is vertex vs pixel is confirmed from the dumped
-// containers; the guess follows the call order in RAGE's program loader).
 REX_EXTERN(__imp__sub_83813218);
 REX_HOOK_RAW(sub_83813218) {
   uint32_t container = ctx.r3.u32;
