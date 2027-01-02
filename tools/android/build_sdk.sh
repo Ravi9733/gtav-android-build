@@ -19,22 +19,14 @@ python3 - "$SDK/src/kernel/xboxkrnl/xboxkrnl_io.cpp" "$SDK/src/xam/xam_file.cpp"
 import pathlib, sys
 krnl = pathlib.Path(sys.argv[1])
 s = krnl.read_text()
-needle = """    result = file->Read(kernel::GetCurrent(), buffer.GetGuestAddress(), buffer_length,
-                        byte_offset_ptr ? static_cast<u64>(*byte_offset_ptr) : -1, &bytes_read,
-                        apc_context.GetGuestAddress());
-    pending = CompletesPending(*file, result);
-"""
-replacement = """    result = file->Read(kernel::GetCurrent(), buffer.GetGuestAddress(), buffer_length,
-                        byte_offset_ptr ? static_cast<u64>(*byte_offset_ptr) : -1, &bytes_read,
-                        apc_context.GetGuestAddress());
-    if (IsErrorStatus(result)) {
+needle = """    pending = CompletesPending(*file, result);"""
+replacement = """    if (IsErrorStatus(result)) {
       REXKRNL_ERROR("NtReadFile FAILED path='{}' offset={} length={} bytes={} status={:#x}",
                     file->GetAbsolutePath(),
                     byte_offset_ptr ? static_cast<u64>(*byte_offset_ptr) : file->GetPosition(),
                     static_cast<u32>(buffer_length), bytes_read, result);
     }
-    pending = CompletesPending(*file, result);
-"""
+    pending = CompletesPending(*file, result);"""
 if needle not in s:
     raise SystemExit("NtReadFile diagnostic anchor missing; refusing unsafe patch")
 if 'NtReadFile FAILED path=' not in s:
